@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MES RECETTES AIR FRYER</title>
+<meta name="description" content="Mon carnet personnel de recettes.">
+<meta name="theme-color" content="#fdf6ec">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Recettes Air Fryer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>
+:root{
+  --bg:#fdf9f3; --card:#ffffff; --ink:#2f2a26; --muted:#8a7f74;
+  --beige:#f6e7d3; --beige-ink:#7a5a33;
+  --bleu:#ddeaf6;  --bleu-ink:#33597a;
+  --vert:#dff0e2;  --vert-ink:#33684a;
+  --rose:#fbe3e0;  --rose-ink:#8a4438;
+  --accent:#e07840; --radius:24px;
+  --shadow:0 4px 18px rgba(90,70,50,.08);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;overflow-x:hidden}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:var(--bg); color:var(--ink); line-height:1.5;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+main{max-width:640px;margin:0 auto;padding:20px 18px 110px}
+h1{font-size:30px;line-height:1.15;margin:10px 0 4px;letter-spacing:-.02em}
+h2{font-size:21px;margin:34px 0 14px;letter-spacing:-.01em}
+.subtitle{color:var(--muted);font-size:16px;margin:0 0 8px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin:14px 0}
+.recipe-card{display:block;width:100%;text-align:left;border:0;cursor:pointer;font:inherit;color:inherit}
+.recipe-card .title{font-size:20px;font-weight:700;line-height:1.25}
+.recipe-card .meta{color:var(--muted);margin-top:6px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}
+.chip.beige{background:var(--beige);color:var(--beige-ink)}
+.chip.bleu{background:var(--bleu);color:var(--bleu-ink)}
+.chip.vert{background:var(--vert);color:var(--vert-ink)}
+.chip.rose{background:var(--rose);color:var(--rose-ink)}
+.tile{border-radius:28px;padding:22px;margin:16px 0}
+.tile.beige{background:var(--beige)} .tile.bleu{background:var(--bleu)}
+.tile.vert{background:var(--vert)}   .tile.rose{background:var(--rose)}
+.tile .tile-title{font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.tile .mode{font-size:17px;font-weight:600;margin-top:2px}
+.tile .temp{font-size:64px;font-weight:800;line-height:1.05;letter-spacing:-.03em;margin:8px 0 4px}
+.tile .temp small{font-size:30px;font-weight:700}
+.tile ul{list-style:none;margin:12px 0 0;padding:0}
+.tile li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid rgba(0,0,0,.07);font-size:17px}
+.tile li .dur{font-weight:800;white-space:nowrap}
+.step{display:flex;gap:16px;align-items:flex-start}
+.step .when{flex:0 0 auto;background:var(--ink);color:#fff;border-radius:14px;padding:8px 12px;font-weight:800;font-size:16px;min-width:76px;text-align:center}
+.step .what{font-size:17px;padding-top:6px}
+ul.plain{margin:0;padding-left:22px} ul.plain li{margin:8px 0;font-size:17px}
+.btn{display:inline-block;border:0;border-radius:16px;padding:14px 20px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;background:#efe7db;color:var(--ink)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.danger{background:var(--rose);color:var(--rose-ink)}
+.btn:active{transform:scale(.98)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.fab{position:fixed;right:20px;bottom:calc(22px + env(safe-area-inset-bottom));background:var(--accent);color:#fff;border:0;border-radius:999px;padding:16px 24px;font:inherit;font-weight:800;font-size:17px;box-shadow:0 8px 24px rgba(224,120,64,.4);cursor:pointer;z-index:10}
+.back{background:none;border:0;font:inherit;font-weight:700;color:var(--accent);font-size:17px;padding:6px 0;cursor:pointer}
+label{display:block;font-weight:700;margin:18px 0 6px;font-size:15px}
+input[type=text],textarea,select{width:100%;font:inherit;font-size:17px;padding:13px 14px;border:1.5px solid #e5dccd;border-radius:14px;background:#fff;color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+.hint{color:var(--muted);font-size:14px;margin-top:5px}
+.edit-tile{border:2px dashed #e0d4c2;border-radius:20px;padding:16px;margin:14px 0}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.notice{border-radius:16px;padding:14px 16px;margin:14px 0;font-size:16px}
+.notice.ok{background:var(--vert);color:var(--vert-ink)}
+.notice.err{background:var(--rose);color:var(--rose-ink)}
+footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<script src="app.js"></script>
+</body>
+</html>
