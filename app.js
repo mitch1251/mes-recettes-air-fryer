@@ -8,12 +8,23 @@
 var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
-var FORMAT_VERSION = 2;
-var APP_VERSION = "V0.1.3 PWA";
+var FORMAT_VERSION = 3;
+var APP_VERSION = "V0.2.2 PWA";
 
+var DEFAULT_CATEGORIES = [
+  "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
+  "Accompagnements", "Plats complets", "Desserts", "Autres"
+];
+function defaultCategories() {
+  return DEFAULT_CATEGORIES.map(function (name, i) {
+    return { id: "cat-" + (i + 1), name: name };
+  });
+}
 var SEED = {
   format: FORMAT,
   version: FORMAT_VERSION,
+  categories: defaultCategories(),
+  trash: [],
   recipes: [
     {
       id: "recette-initiale-poulet-riz",
@@ -72,7 +83,9 @@ var SEED = {
         "Champignons sauvages : uniquement des espèces comestibles identifiées avec certitude, cuites séparément selon les exigences de chaque espèce avant assemblage.",
         "Durée totale indicative, hors marinade et préparation."
       ],
-      observations: []
+      observations: [],
+      categoryId: null,
+      favorite: false
     }
   ]
 };
@@ -109,25 +122,66 @@ function validateData(data) {
     return fail("Le fichier ne contient pas un objet valide.");
   var topKeys = Object.keys(data);
   for (var i = 0; i < topKeys.length; i++) {
-    if (["format", "version", "exportedAt", "recipes"].indexOf(topKeys[i]) < 0)
+    if (["format", "version", "exportedAt", "recipes", "categories", "trash"].indexOf(topKeys[i]) < 0)
       return fail("Champ inconnu dans le fichier : « " + topKeys[i] + " ».");
   }
   if (data.format !== FORMAT)
     return fail("Ce fichier n’est pas une sauvegarde MES RECETTES AIR FRYER.");
-  if (data.version !== 1 && data.version !== 2)
+  if (data.version !== 1 && data.version !== 2 && data.version !== 3)
     return fail("Version de format incompatible : " + JSON.stringify(data.version) +
-      " (versions acceptées : 1 et 2).");
+      " (versions acceptées : 1, 2 et 3).");
   if (data.exportedAt !== undefined && typeof data.exportedAt !== "string")
     return fail("Le champ exportedAt doit être un texte.");
   if (!Array.isArray(data.recipes))
     return fail("La liste des recettes est absente ou invalide.");
+  /* W20-04 : refuser les structures hybrides — catégories et corbeille
+     n’existent qu’au format 3 ; les ignorer serait une perte silencieuse. */
+  if (data.version !== 3 && (data.categories !== undefined || data.trash !== undefined))
+    return fail("Structure hybride refusée : ce fichier est déclaré au format " + data.version +
+      " mais contient des catégories ou une corbeille, qui n’existent qu’au format 3. Rien n’a été modifié.");
+  var categoryIds = [];
+  if (data.version === 3) {
+    if (!Array.isArray(data.categories))
+      return fail("La liste des catégories est absente ou invalide.");
+    var categoryNames = [];
+    for (var c = 0; c < data.categories.length; c++) {
+      var cat = data.categories[c];
+      if (!cat || typeof cat !== "object" || Array.isArray(cat) ||
+          typeof cat.id !== "string" || !cat.id.trim() ||
+          typeof cat.name !== "string" || !cat.name.trim() ||
+          Object.keys(cat).length !== 2)
+        return fail("Catégorie n°" + (c + 1) + " invalide (identifiant et nom en textes attendus).");
+      if (categoryIds.indexOf(cat.id) >= 0)
+        return fail("Identifiant de catégorie en double : « " + cat.id + " ».");
+      var normalized = cat.name.trim().toLowerCase();
+      if (categoryNames.indexOf(normalized) >= 0)
+        return fail("Catégorie en double : « " + cat.name + " ».");
+      categoryIds.push(cat.id);
+      categoryNames.push(normalized);
+    }
+    if (!Array.isArray(data.trash))
+      return fail("La corbeille est absente ou invalide.");
+  }
 
   var recipeKeys = data.version === 1
     ? ["id", "title", "subtitle", "preparation", "tiles", "timeline", "vigilance"]
-    : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations"];
+    : data.version === 2
+      ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations"]
+      : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryId", "favorite"];
   var seenIds = [];
-  for (var r = 0; r < data.recipes.length; r++) {
-    var rec = data.recipes[r];
+  var allRecipes = data.recipes.slice();
+  if (data.version === 3) {
+    for (var tr = 0; tr < data.trash.length; tr++) {
+      var entry = data.trash[tr];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+          typeof entry.deletedAt !== "string" || !entry.recipe ||
+          Object.keys(entry).length !== 2)
+        return fail("Entrée de corbeille n°" + (tr + 1) + " invalide.");
+      allRecipes.push(entry.recipe);
+    }
+  }
+  for (var r = 0; r < allRecipes.length; r++) {
+    var rec = allRecipes[r];
     var where = "Recette n°" + (r + 1);
     if (!rec || typeof rec !== "object" || Array.isArray(rec))
       return fail(where + " invalide : ce n’est pas un objet.");
@@ -146,6 +200,12 @@ function validateData(data) {
       return fail(where + " invalide : titre manquant.");
     if (rec.subtitle !== undefined && typeof rec.subtitle !== "string")
       return fail(where + " invalide : le sous-titre doit être un texte.");
+    if (data.version === 3) {
+      if (rec.categoryId !== null && categoryIds.indexOf(rec.categoryId) < 0)
+        return fail(where + " invalide : catégorie inconnue.");
+      if (typeof rec.favorite !== "boolean")
+        return fail(where + " invalide : le statut favori doit être vrai ou faux.");
+    }
     var lists = data.version === 1
       ? ["preparation", "vigilance"]
       : ["ingredients", "preparation", "vigilance", "observations"];
@@ -205,23 +265,36 @@ function validateData(data) {
   return { ok: true };
 }
 
-/* Migration V0.1.1 (format 1) vers format 2, sans perte :
-   ingrédients et observations démarrent vides, la préparation est conservée telle quelle. */
+/* Migration sans perte vers le format 3 (lot 2A) :
+   - format 1 (V0.1.1) : ingrédients et observations démarrent vides ;
+   - formats 1 et 2 (V0.1.1 à V0.1.3) : catégories initiales proposées,
+     aucune catégorie ni favori attribués aux recettes existantes,
+     corbeille vide, identifiants et contenus intégralement préservés. */
 function migrateData(data) {
   if (data.version === FORMAT_VERSION) return data;
-  return {
-    format: FORMAT,
-    version: FORMAT_VERSION,
-    recipes: data.recipes.map(function (r) {
+  var recipes = data.recipes.map(function (r) {
+    if (data.version === 1) {
       return {
         id: r.id, title: r.title, subtitle: r.subtitle || "",
         ingredients: [], preparation: r.preparation, tiles: r.tiles,
         timeline: r.timeline.map(function (s) {
           return { time: s.time, title: s.title || "", text: s.text };
         }),
-        vigilance: r.vigilance, observations: []
+        vigilance: r.vigilance, observations: [],
+        categoryId: null, favorite: false
       };
-    })
+    }
+    var copy = clone(r);
+    copy.categoryId = null;
+    copy.favorite = false;
+    return copy;
+  });
+  return {
+    format: FORMAT,
+    version: FORMAT_VERSION,
+    categories: defaultCategories(),
+    trash: [],
+    recipes: recipes
   };
 }
 
@@ -244,7 +317,35 @@ function storageSet(key, value) {
   } catch (e) { return { ok: false, error: e }; }
 }
 function saveData(data) {
+  /* W21-01 : tant que la migration n’est pas sécurisée, aucune écriture ne
+     doit remplacer le carnet original. Seule la nouvelle tentative de
+     migration sécurisée (retryMigration) peut écrire. */
+  if (migrationBlocked)
+    return { ok: false, error: new Error("migration non sécurisée : écriture bloquée pour préserver le carnet original") };
   return storageSet(STORAGE_KEY, JSON.stringify(data));
+}
+function retryMigration() {
+  if (!migrationBlocked) return true;
+  var preserved = storageSet(SAFETY_KEY, JSON.stringify({
+    savedAt: new Date().toISOString(), raw: state.raw
+  }));
+  if (!preserved.ok) {
+    notice = { type: "err", text: "Nouvelle tentative échouée : la sauvegarde préalable du carnet original a échoué (" +
+      preserved.error.message + "). Le carnet original reste intact et les écritures restent bloquées." };
+    return false;
+  }
+  migrationBlocked = false;
+  var written = saveData(data);
+  if (!written.ok) {
+    migrationBlocked = true;
+    notice = { type: "err", text: "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
+      "). Le carnet original est préservé dans la sauvegarde de sécurité." };
+    return false;
+  }
+  unsavedChanges = false;
+  state.error = null;
+  notice = { type: "ok", text: "Migration sécurisée réussie : carnet original sauvegardé, carnet migré enregistré." };
+  return true;
 }
 function loadState() {
   var got = storageGet(STORAGE_KEY);
@@ -267,18 +368,159 @@ function loadState() {
   if (!check.ok)
     return { status: "corrupt", data: null, raw: got.value,
       error: "Les données enregistrées sur cet appareil sont invalides : " + check.error };
-  return { status: "ok", data: migrateData(parsed), raw: got.value, error: null };
+  if (parsed.version === FORMAT_VERSION)
+    return { status: "ok", data: parsed, raw: got.value, error: null };
+  /* W20-02 : migration sécurisée — préserver l’original, valider les données
+     migrées, vérifier l’écriture ; en cas d’échec, l’original reste intact
+     et le carnet migré reste utilisable en mémoire, sans réinitialisation. */
+  var migrated = migrateData(parsed);
+  var migratedCheck = validateData(migrated);
+  if (!migratedCheck.ok) {
+    migrationBlocked = true;
+    return { status: "ok", data: migrated, raw: got.value,
+      error: "Migration interrompue : les données migrées sont invalides (" + migratedCheck.error +
+        "). Ton carnet original est préservé tel quel et les écritures sont bloquées." };
+  }
+  var preserved = storageSet(SAFETY_KEY, JSON.stringify({
+    savedAt: new Date().toISOString(), raw: got.value
+  }));
+  if (!preserved.ok) {
+    migrationBlocked = true;
+    return { status: "ok", data: migrated, raw: got.value,
+      error: "Migration interrompue : la sauvegarde préalable du carnet original a échoué (" +
+        preserved.error.message + "). Ton carnet original est préservé tel quel et les écritures sont bloquées jusqu’à une migration sécurisée." };
+  }
+  var written = saveData(migrated);
+  if (!written.ok) {
+    migrationBlocked = true;
+    return { status: "ok", data: migrated, raw: got.value,
+      error: "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
+        "). Ton carnet original est préservé dans la sauvegarde de sécurité et les écritures sont bloquées." };
+  }
+  return { status: "ok", data: migrated, raw: got.value, error: null };
 }
 
 /* ---------- État et navigation (W12) ---------- */
 var app = document.getElementById("app");
 var navEl = document.getElementById("bottom-nav");
+var migrationBlocked = false; /* W21-01 : migration non sécurisée, écritures bloquées */
 var state = loadState();
 var data = state.data;
 var notice = null;
 var currentTab = "recettes";
 var unsavedChanges = false; /* W12-03 : modifications en mémoire non encore enregistrées */
+/* migrationBlocked est déclaré avant loadState() ci-dessus (W21-01) */
 var swStatus = { state: "inconnu", detail: "Vérification en cours…" };
+var searchQuery = "";
+var filterFavorites = false;
+var filterCategoryId = "";
+function normalizeText(t) {
+  return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+function categoryName(id) {
+  if (!id) return "";
+  for (var i = 0; i < data.categories.length; i++)
+    if (data.categories[i].id === id) return data.categories[i].name;
+  return "";
+}
+function visibleRecipes() {
+  var q = normalizeText(searchQuery.trim());
+  return data.recipes.filter(function (r) {
+    if (filterFavorites && !r.favorite) return false;
+    if (filterCategoryId && r.categoryId !== filterCategoryId) return false;
+    if (!q) return true;
+    var haystack = normalizeText(r.title + " " + categoryName(r.categoryId) + " " + r.ingredients.join(" "));
+    return haystack.indexOf(q) >= 0;
+  });
+}
+/* Opérations du carnet (lot 2A) : les gestionnaires d’interface les appellent,
+   les tests fonctionnels exercent ces mêmes fonctions. */
+function saveDraft() {
+  if (!draft.title.trim()) return { ok: false, error: "titre-manquant" };
+  var untitled = draft.tiles.filter(function (t) {
+    return !t.title.trim() && (t.mode.trim() || t.temp.trim() || t.lines.length);
+  });
+  if (untitled.length) return { ok: false, error: "tuile-sans-titre" };
+  var candidate = clone(data);
+  var cleanDraft = clone(draft);
+  cleanDraft.tiles = cleanDraft.tiles.filter(function (t) { return t.title.trim(); });
+  var found = false;
+  candidate.recipes = candidate.recipes.map(function (x) {
+    if (x.id === cleanDraft.id) { found = true; return cleanDraft; }
+    return x;
+  });
+  if (!found) candidate.recipes.push(cleanDraft);
+  /* W20-01 : valider le carnet complet au format 3, catégories et corbeille
+     comprises, avant toute écriture. */
+  var check = validateData(candidate);
+  if (!check.ok) return { ok: false, error: check.error };
+  data = candidate;
+  var saved = persistOrWarn("Recette enregistrée sur cet appareil.");
+  return { ok: saved, error: saved ? null : "ecriture", id: cleanDraft.id };
+}
+function duplicateDraft(id) {
+  var r = findRecipe(id);
+  if (!r) return null;
+  draft = clone(r);
+  draft.id = uid(data.recipes.concat(data.trash.map(function (e) { return e.recipe; }))
+    .map(function (x) { return x.id; }));
+  draft.title = r.title + " (copie)";
+  draft.favorite = false;
+  draftIsNew = true;
+  draftDirty = true;
+  return draft;
+}
+function trashRecipe(id) {
+  var r = findRecipe(id);
+  if (!r) return false;
+  data.recipes = data.recipes.filter(function (x) { return x.id !== id; });
+  data.trash.push({ recipe: r, deletedAt: new Date().toISOString() });
+  return persistOrWarn("Recette placée dans la corbeille.");
+}
+function restoreFromTrash(id) {
+  var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
+  if (!entry) return false;
+  if (data.recipes.some(function (r) { return r.id === id; })) return false;
+  data.trash = data.trash.filter(function (e) { return e.recipe.id !== id; });
+  data.recipes.push(entry.recipe);
+  return persistOrWarn("Recette restaurée.");
+}
+function deleteFromTrash(id) {
+  data.trash = data.trash.filter(function (e) { return e.recipe.id !== id; });
+  return persistOrWarn("Recette supprimée définitivement.");
+}
+function addCategory(name) {
+  name = String(name || "").trim();
+  if (!name) return { ok: false, error: "vide" };
+  if (data.categories.some(function (c) { return c.name.trim().toLowerCase() === name.toLowerCase(); }))
+    return { ok: false, error: "double" };
+  data.categories.push({ id: uid(data.categories.map(function (c) { return c.id; })), name: name });
+  return { ok: persistOrWarn("Catégorie créée.") };
+}
+function renameCategory(id, name) {
+  name = String(name || "").trim();
+  if (!name) return { ok: false, error: "vide" };
+  if (data.categories.some(function (c) {
+    return c.id !== id && c.name.trim().toLowerCase() === name.toLowerCase();
+  })) return { ok: false, error: "double" };
+  var cat = data.categories.filter(function (c) { return c.id === id; })[0];
+  if (!cat) return { ok: false, error: "inconnue" };
+  cat.name = name;
+  return { ok: persistOrWarn("Catégorie renommée.") };
+}
+function removeCategory(id) {
+  data.categories = data.categories.filter(function (c) { return c.id !== id; });
+  data.recipes.forEach(function (r) { if (r.categoryId === id) r.categoryId = null; });
+  data.trash.forEach(function (e) { if (e.recipe.categoryId === id) e.recipe.categoryId = null; });
+  if (filterCategoryId === id) filterCategoryId = "";
+  return persistOrWarn("Catégorie retirée, recettes conservées.");
+}
+function toggleFavorite(id) {
+  var r = findRecipe(id);
+  if (!r) return;
+  r.favorite = !r.favorite;
+  persistOrWarn(r.favorite ? "Recette ajoutée aux favoris." : "Recette retirée des favoris.");
+}
 
 function noticeHtml() {
   var html = "";
@@ -286,7 +528,12 @@ function noticeHtml() {
     html += '<div class="notice ' + notice.type + '">' + esc(notice.text) + "</div>";
     notice = null;
   }
-  if (unsavedChanges) {
+  if (migrationBlocked) {
+    html += '<div class="notice err">Migration interrompue : ton carnet original est préservé tel quel ' +
+      "et les enregistrements sont bloqués pour le protéger. " +
+      '<button class="small-btn" id="btn-retry-migration" type="button">Relancer la migration sécurisée</button></div>';
+  }
+  if (unsavedChanges && !migrationBlocked) {
     html += '<div class="notice err">Modifications non enregistrées sur cet appareil. ' +
       "Elles restent affichées mais seront perdues à la fermeture. " +
       '<button class="small-btn" id="btn-retry-save" type="button">Réessayer l’enregistrement</button> ' +
@@ -295,6 +542,11 @@ function noticeHtml() {
   return html;
 }
 function bindUnsavedBanner() {
+  var retryMigrationBtn = document.getElementById("btn-retry-migration");
+  if (retryMigrationBtn) retryMigrationBtn.addEventListener("click", function () {
+    retryMigration();
+    renderHome();
+  });
   var retry = document.getElementById("btn-retry-save");
   if (retry) retry.addEventListener("click", function () {
     if (persistOrWarn("Modifications enregistrées sur cet appareil.")) renderHome();
@@ -406,27 +658,69 @@ function renderHome() {
     '<p class="subtitle">Mon carnet personnel de recettes</p>' + noticeHtml();
   if (state.error && state.status !== "ok")
     html += '<div class="notice err">' + esc(state.error) + "</div>";
+  html += '<label class="hidden" for="search">Rechercher</label>' +
+    '<input type="text" id="search" placeholder="Rechercher : poulet, riz, cabillaud…" value="' + esc(searchQuery) + '">' +
+    '<div class="toolbar">' +
+    '<button class="btn' + (!filterFavorites ? " primary" : "") + '" id="filter-all">Toutes les recettes</button>' +
+    '<button class="btn' + (filterFavorites ? " primary" : "") + '" id="filter-fav">♥ Favoris</button>' +
+    '<select id="filter-category" aria-label="Catégorie">' +
+    '<option value="">Toutes les catégories</option>' +
+    data.categories.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (filterCategoryId === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>";
+    }).join("") + "</select>" +
+    ((searchQuery || filterFavorites || filterCategoryId)
+      ? '<button class="btn" id="filter-reset">Réinitialiser</button>' : "") +
+    "</div>";
+  var list = visibleRecipes();
   if (!data.recipes.length)
     html += '<div class="card">Aucune recette pour le moment.<br>Crée ta première recette avec le bouton ci-dessous.</div>';
-  data.recipes.forEach(function (r) {
-    html += '<button class="card recipe-card" data-open="' + esc(r.id) + '">' +
+  else if (!list.length)
+    html += '<div class="card">Aucune recette ne correspond à cette recherche.<br>Essaie un autre mot ou réinitialise les filtres.</div>';
+  list.forEach(function (r) {
+    html += '<div class="card recipe-card" data-open="' + esc(r.id) + '" role="button" tabindex="0">' +
+      '<button class="heart" data-heart="' + esc(r.id) + '" aria-label="Favori">' + (r.favorite ? "♥" : "♡") + "</button>" +
       '<div class="title">' + esc(r.title) + "</div>";
     if (r.subtitle) html += '<div class="meta">' + esc(r.subtitle) + "</div>";
+    if (r.categoryId) html += '<div class="meta">' + esc(categoryName(r.categoryId)) + "</div>";
     html += '<div class="chips">';
     r.tiles.forEach(function (t) {
       html += '<span class="chip ' + esc(t.kind) + '">' + esc(t.title) +
         (t.temp ? " · " + esc(t.temp) + " °C" : "") + "</span>";
     });
-    html += "</div></button>";
+    html += "</div></div>";
   });
   html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>" +
     '<button class="fab" id="btn-new">+ Nouvelle recette</button>';
   app.innerHTML = html;
-  window.scrollTo(0, 0);
+  bindUnsavedBanner();
+  var search = document.getElementById("search");
+  search.addEventListener("input", function () {
+    searchQuery = search.value;
+    var pos = search.selectionStart;
+    renderHome();
+    var again = document.getElementById("search");
+    again.focus();
+    try { again.setSelectionRange(pos, pos); } catch (e) { /* champ texte simple */ }
+  });
+  document.getElementById("filter-all").addEventListener("click", function () { filterFavorites = false; renderHome(); });
+  document.getElementById("filter-fav").addEventListener("click", function () { filterFavorites = true; renderHome(); });
+  document.getElementById("filter-category").addEventListener("change", function (e) {
+    filterCategoryId = e.target.value; renderHome();
+  });
+  var reset = document.getElementById("filter-reset");
+  if (reset) reset.addEventListener("click", function () {
+    searchQuery = ""; filterFavorites = false; filterCategoryId = ""; renderHome();
+  });
   Array.prototype.forEach.call(app.querySelectorAll("[data-open]"), function (el) {
     el.addEventListener("click", function () { renderRecipe(el.getAttribute("data-open")); });
   });
-  bindUnsavedBanner();
+  Array.prototype.forEach.call(app.querySelectorAll("[data-heart]"), function (el) {
+    el.addEventListener("click", function (e) {
+      e.stopPropagation();
+      toggleFavorite(el.getAttribute("data-heart"));
+      renderHome();
+    });
+  });
   document.getElementById("btn-new").addEventListener("click", function () { renderEditHub(null); });
 }
 
@@ -445,6 +739,7 @@ function renderRecipe(id) {
   var html = '<button class="back" id="btn-back">‹ Recettes</button>' + noticeHtml() +
     "<h1>" + esc(r.title) + "</h1>";
   if (r.subtitle) html += '<p class="subtitle">' + esc(r.subtitle) + "</p>";
+  if (r.categoryId) html += '<p class="subtitle">' + esc(categoryName(r.categoryId)) + "</p>";
   html += listSection("Ingrédients", r.ingredients);
   html += listSection("Préparation", r.preparation);
 
@@ -481,15 +776,29 @@ function renderRecipe(id) {
 
   html += listSection("Points de vigilance", r.vigilance);
   html += listSection("Observations", r.observations);
-  /* W06 : aucune commande de suppression définitive dans le lot 1. */
   html += '<div class="toolbar">' +
-    '<button class="btn primary" id="btn-edit">Modifier la recette</button></div>' +
+    '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
+    '<button class="btn" id="btn-duplicate">Dupliquer</button>' +
+    '<button class="btn" id="btn-heart">' + (r.favorite ? "♥ Favorite" : "♡ Ajouter aux favoris") + "</button>" +
+    '<button class="btn danger" id="btn-trash">Placer dans la corbeille</button></div>' +
     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
   document.getElementById("btn-back").addEventListener("click", renderHome);
   document.getElementById("btn-edit").addEventListener("click", function () { renderEditHub(r.id); });
+  document.getElementById("btn-heart").addEventListener("click", function () {
+    toggleFavorite(r.id); renderRecipe(r.id);
+  });
+  document.getElementById("btn-duplicate").addEventListener("click", function () {
+    if (duplicateDraft(r.id)) renderEditHub(draft.id);
+  });
+  document.getElementById("btn-trash").addEventListener("click", function () {
+    if (!window.confirm("Placer « " + r.title + " » dans la corbeille ? Elle pourra être restaurée depuis les Réglages."))
+      return;
+    trashRecipe(r.id);
+    renderHome();
+  });
 }
 
 /* ---------- Réglages (W03, W07, W12) ---------- */
@@ -540,6 +849,31 @@ function renderSettings() {
     html += '<div class="kv"><span>Sauvegarde de sécurité</span><span class="v">aucune pour le moment</span></div>';
   }
   html += "</div>" +
+    "<h2>Catégories</h2>" +
+    '<div class="card">' +
+    data.categories.map(function (c) {
+      var count = data.recipes.filter(function (r) { return r.categoryId === c.id; }).length +
+        data.trash.filter(function (e) { return e.recipe.categoryId === c.id; }).length;
+      return '<div class="kv"><span>' + esc(c.name) + " (" + count + ' recette(s))</span>' +
+        '<span><button class="small-btn" data-cat-rename="' + esc(c.id) + '">Renommer</button> ' +
+        '<button class="small-btn danger" data-cat-remove="' + esc(c.id) + '">Retirer</button></span></div>';
+    }).join("") +
+    '<div class="line-row"><span class="grow"><input type="text" id="new-category" placeholder="Nouvelle catégorie"></span>' +
+    '<button class="small-btn" id="btn-cat-add">Créer</button></div>' +
+    '<p class="hint">Retirer une catégorie ne supprime aucune recette : elles deviennent « Sans catégorie ».</p>' +
+    "</div>" +
+    "<h2>Corbeille</h2>" +
+    '<div class="card">' +
+    (data.trash.length
+      ? data.trash.map(function (e) {
+          return '<div class="kv"><span>' + esc(e.recipe.title) +
+            '<br><span class="hint">Supprimée le ' + esc(e.deletedAt.slice(0, 10)) + "</span></span>" +
+            '<span><button class="small-btn" data-trash-restore="' + esc(e.recipe.id) + '">Restaurer</button> ' +
+            '<button class="small-btn danger" data-trash-delete="' + esc(e.recipe.id) + '">Supprimer définitivement</button></span></div>';
+        }).join("") +
+        '<div class="toolbar"><button class="btn danger" id="btn-trash-empty">Vider la corbeille</button></div>'
+      : '<p style="margin:0">La corbeille est vide.</p>') +
+    "</div>" +
     "<h2>Application</h2>" +
     '<div class="card">' +
     '<div class="kv"><span>Version</span><span class="v">MES RECETTES AIR FRYER — ' + APP_VERSION + "</span></div>" +
@@ -560,6 +894,79 @@ function renderSettings() {
   fileInput.addEventListener("change", function () {
     if (fileInput.files && fileInput.files[0]) importJson(fileInput.files[0]);
     fileInput.value = "";
+  });
+  function categoryNameTaken(name, exceptId) {
+    return data.categories.some(function (c) {
+      return c.id !== exceptId && c.name.trim().toLowerCase() === name.trim().toLowerCase();
+    });
+  }
+  document.getElementById("btn-cat-add").addEventListener("click", function () {
+    var name = document.getElementById("new-category").value.trim();
+    if (!name) { window.alert("Le nom de la catégorie ne peut pas être vide."); return; }
+    if (categoryNameTaken(name, null)) { window.alert("Cette catégorie existe déjà."); return; }
+    data.categories.push({ id: uid(data.categories.map(function (c) { return c.id; })), name: name });
+    persistOrWarn("Catégorie créée.");
+    renderSettings();
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-cat-rename]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var cat = data.categories.filter(function (c) { return c.id === btn.getAttribute("data-cat-rename"); })[0];
+      var name = window.prompt("Nouveau nom de la catégorie", cat.name);
+      if (name === null) return;
+      name = name.trim();
+      if (!name) { window.alert("Le nom de la catégorie ne peut pas être vide."); return; }
+      if (categoryNameTaken(name, cat.id)) { window.alert("Cette catégorie existe déjà."); return; }
+      cat.name = name;
+      persistOrWarn("Catégorie renommée.");
+      renderSettings();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-cat-remove]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var id = btn.getAttribute("data-cat-remove");
+      var cat = data.categories.filter(function (c) { return c.id === id; })[0];
+      if (!window.confirm("Retirer la catégorie « " + cat.name + " » ? Les recettes associées deviendront « Sans catégorie », aucune ne sera supprimée."))
+        return;
+      data.categories = data.categories.filter(function (c) { return c.id !== id; });
+      data.recipes.forEach(function (r) { if (r.categoryId === id) r.categoryId = null; });
+      data.trash.forEach(function (e) { if (e.recipe.categoryId === id) e.recipe.categoryId = null; });
+      if (filterCategoryId === id) filterCategoryId = "";
+      persistOrWarn("Catégorie retirée, recettes conservées.");
+      renderSettings();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-trash-restore]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var id = btn.getAttribute("data-trash-restore");
+      var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
+      if (data.recipes.some(function (r) { return r.id === id; })) {
+        window.alert("Une recette active porte déjà cet identifiant : restauration impossible sans collision.");
+        return;
+      }
+      data.trash = data.trash.filter(function (e) { return e.recipe.id !== id; });
+      data.recipes.push(entry.recipe);
+      persistOrWarn("Recette restaurée.");
+      renderSettings();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-trash-delete]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var id = btn.getAttribute("data-trash-delete");
+      var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
+      if (!window.confirm("Supprimer définitivement « " + entry.recipe.title + " » ? Cette action est irréversible."))
+        return;
+      data.trash = data.trash.filter(function (e) { return e.recipe.id !== id; });
+      persistOrWarn("Recette supprimée définitivement.");
+      renderSettings();
+    });
+  });
+  var emptyBtn = document.getElementById("btn-trash-empty");
+  if (emptyBtn) emptyBtn.addEventListener("click", function () {
+    if (!window.confirm("Vider la corbeille ? Toutes les recettes qu’elle contient seront supprimées définitivement."))
+      return;
+    data.trash = [];
+    persistOrWarn("Corbeille vidée.");
+    renderSettings();
   });
   if (safety) {
     document.getElementById("btn-safety-export").addEventListener("click", function () {
@@ -590,7 +997,8 @@ function downloadText(text, filename) {
 }
 function exportJson(source, baseName) {
   var payload = JSON.stringify(
-    { format: FORMAT, version: FORMAT_VERSION, exportedAt: new Date().toISOString(), recipes: source.recipes },
+    { format: FORMAT, version: FORMAT_VERSION, exportedAt: new Date().toISOString(),
+      categories: source.categories, trash: source.trash, recipes: source.recipes },
     null, 2
   );
   downloadText(payload, baseName + "-" + new Date().toISOString().slice(0, 10) + ".json");
@@ -704,7 +1112,8 @@ function renderEditHub(id) {
         { id: uid(), kind: "beige", title: "Tiroir 1", mode: "AIR FRY", temp: "", lines: [] },
         { id: uid(), kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "", lines: [] }
       ],
-      timeline: [], vigilance: [], observations: []
+      timeline: [], vigilance: [], observations: [],
+      categoryId: null, favorite: false
     };
     draftIsNew = !existing;
     draftDirty = false;
@@ -737,39 +1146,25 @@ function renderEditHub(id) {
   document.getElementById("btn-cancel").addEventListener("click", cancel);
   document.getElementById("btn-cancel2").addEventListener("click", cancel);
   document.getElementById("btn-save").addEventListener("click", function () {
-    if (!draft.title.trim()) {
+    var result = saveDraft();
+    if (!result.ok && result.error === "titre-manquant") {
       window.alert("Le titre de la recette est obligatoire (rubrique Informations générales).");
       renderEditSection("infos");
       return;
     }
-    /* W12-04 : une tuile sans titre mais contenant des informations bloque
-       l’enregistrement avec un signalement ; seule une tuile entièrement
-       vide est écartée. La suppression volontaire reste possible dans la rubrique. */
-    var untitled = draft.tiles.filter(function (t) {
-      return !t.title.trim() && (t.mode.trim() || t.temp.trim() || t.lines.length);
-    });
-    if (untitled.length) {
+    if (!result.ok && result.error === "tuile-sans-titre") {
       window.alert("Une tuile de cuisson contient des réglages mais n’a pas de titre. " +
         "Complète son titre dans la rubrique Réglages de cuisson, ou retire-la explicitement. Rien n’a été supprimé.");
       renderEditSection("tiles");
       return;
     }
-    draft.tiles = draft.tiles.filter(function (t) { return t.title.trim(); });
-    var check = validateData({ format: FORMAT, version: FORMAT_VERSION, recipes: [draft] });
-    if (!check.ok) {
-      window.alert("Recette non enregistrée : " + check.error);
+    if (!result.ok && result.error !== "ecriture") {
+      window.alert("Recette non enregistrée : " + result.error);
       return;
     }
-    var found = false;
-    data.recipes = data.recipes.map(function (x) {
-      if (x.id === draft.id) { found = true; return clone(draft); }
-      return x;
-    });
-    if (!found) data.recipes.push(clone(draft));
-    var savedId = draft.id;
-    var okSave = persistOrWarn("Recette enregistrée sur cet appareil.");
+    var savedId = result.id;
     draft = null; draftIsNew = false; draftDirty = false;
-    if (okSave) renderRecipe(savedId);
+    if (result.ok) renderRecipe(savedId);
     else { currentTab = "reglages"; renderSettings(); }
   });
 }
@@ -794,15 +1189,21 @@ function renderEditSection(key) {
   if (key === "infos") {
     sectionShell(section.name,
       '<label>Titre</label><input type="text" id="f-title" value="' + esc(draft.title) + '" placeholder="Nom de la recette">' +
-      '<label>Sous-titre (facultatif)</label><input type="text" id="f-subtitle" value="' + esc(draft.subtitle) + '">');
+      '<label>Sous-titre (facultatif)</label><input type="text" id="f-subtitle" value="' + esc(draft.subtitle) + '">' +
+      '<label>Catégorie (facultatif)</label><select id="f-category">' +
+      '<option value="">Sans catégorie</option>' +
+      data.categories.map(function (c) {
+        return '<option value="' + esc(c.id) + '"' + (draft.categoryId === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>";
+      }).join("") + "</select>");
     document.getElementById("btn-hub").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
     document.getElementById("btn-done").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
     collectCurrentSection = collectInfos;
     function collectInfos() {
       var t = document.getElementById("f-title").value;
       var st = document.getElementById("f-subtitle").value;
-      if (t !== draft.title || st !== draft.subtitle) draftDirty = true;
-      draft.title = t; draft.subtitle = st;
+      var cat = document.getElementById("f-category").value || null;
+      if (t !== draft.title || st !== draft.subtitle || cat !== draft.categoryId) draftDirty = true;
+      draft.title = t; draft.subtitle = st; draft.categoryId = cat;
     }
     return;
   }
