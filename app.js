@@ -1,6 +1,7 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.1.2 PWA (candidate, lot 1)
-   Corrections W01 à W12 de la mission 2. Aucune nouvelle fonctionnalité.
+/* MES RECETTES AIR FRYER — V0.1.3 PWA (candidate, lot 1)
+   Consolidation mission 3 : W12-01 à W12-04 et précisions R01 à R03.
+   Aucune nouvelle fonctionnalité.
    Sécurité des données : jamais d'écrasement silencieux, validation stricte,
    sauvegarde de sécurité avant restauration. */
 
@@ -8,7 +9,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 2;
-var APP_VERSION = "V0.1.2 PWA";
+var APP_VERSION = "V0.1.3 PWA";
 
 var SEED = {
   format: FORMAT,
@@ -25,6 +26,7 @@ var SEED = {
         "½ cuillère à café d’ail en poudre.",
         "Herbes de Provence, sel et poivre.",
         "Riz et eau selon mes proportions habituelles, sans grammage imposé.",
+        "Courgettes.",
         "Champignons forestiers congelés crus."
       ],
       preparation: [
@@ -60,8 +62,8 @@ var SEED = {
         { time: "04 min", title: "Préchauffer et faire bouillir", text: "Préchauffer le tiroir 2 et faire bouillir l’eau dans la bouilloire." },
         { time: "09 min", title: "Lancer le riz", text: "Verser l’eau bouillante sur le riz, couvrir le bol d’aluminium bien fixé et lancer la cuisson." },
         { time: "13 min", title: "Retourner et ajouter les courgettes", text: "Retourner les pilons et ajouter les courgettes." },
-        { time: "25 min", title: "Repos du riz, contrôle du poulet", text: "Arrêter la cuisson du riz et le laisser reposer couvert pendant 5 minutes. Contrôler le poulet avec la sonde." },
-        { time: "Assemblage", title: "Réunir et terminer", text: "Lorsque le poulet et les champignons sont entièrement cuits, réunir les champignons, le poulet et les courgettes dans le tiroir 1. Terminer à 180 °C pendant 3 à 5 minutes." },
+        { time: "25 min", title: "Repos du riz, contrôle du poulet", text: "Laisser reposer le riz couvert pendant 5 minutes, tiroir éteint. Contrôler le poulet avec la sonde." },
+        { time: "Assemblage", title: "Réunir et terminer", text: "Lorsque le poulet et les champignons sont entièrement cuits, les réunir avec les courgettes dans le tiroir 1. Terminer en mode AIR FRY à 180 °C pendant 3 à 5 minutes." },
         { time: "30 à 35 min", title: "Servir", text: "Servir lorsque toutes les cuissons sont terminées." }
       ],
       vigilance: [
@@ -275,12 +277,36 @@ var state = loadState();
 var data = state.data;
 var notice = null;
 var currentTab = "recettes";
+var unsavedChanges = false; /* W12-03 : modifications en mémoire non encore enregistrées */
 var swStatus = { state: "inconnu", detail: "Vérification en cours…" };
 
 function noticeHtml() {
-  if (!notice) return "";
-  var n = notice; notice = null;
-  return '<div class="notice ' + n.type + '">' + esc(n.text) + "</div>";
+  var html = "";
+  if (notice) {
+    html += '<div class="notice ' + notice.type + '">' + esc(notice.text) + "</div>";
+    notice = null;
+  }
+  if (unsavedChanges) {
+    html += '<div class="notice err">Modifications non enregistrées sur cet appareil. ' +
+      "Elles restent affichées mais seront perdues à la fermeture. " +
+      '<button class="small-btn" id="btn-retry-save" type="button">Réessayer l’enregistrement</button> ' +
+      '<button class="small-btn" id="btn-unsaved-export" type="button">Exporter une sauvegarde JSON</button></div>';
+  }
+  return html;
+}
+function bindUnsavedBanner() {
+  var retry = document.getElementById("btn-retry-save");
+  if (retry) retry.addEventListener("click", function () {
+    if (persistOrWarn("Modifications enregistrées sur cet appareil.")) renderHome();
+    else renderSettings();
+  });
+  var exp = document.getElementById("btn-unsaved-export");
+  if (exp) exp.addEventListener("click", function () {
+    /* Un export réussi n’est pas un enregistrement local : l’indicateur reste affiché. */
+    exportJson(data, "mes-recettes-air-fryer-sauvegarde");
+    notice = { type: "ok", text: "Sauvegarde JSON exportée. Les modifications restent non enregistrées sur cet appareil." };
+    renderSettings();
+  });
 }
 function renderNav() {
   navEl.innerHTML = '<div class="inner">' +
@@ -289,9 +315,14 @@ function renderNav() {
     "</div>";
   Array.prototype.forEach.call(navEl.querySelectorAll("[data-tab]"), function (btn) {
     btn.addEventListener("click", function () {
+      /* W12-01 : collecter la saisie en cours avant tout changement d’écran,
+         le brouillon est conservé en mémoire. */
+      if (collectCurrentSection) collectCurrentSection();
       currentTab = btn.getAttribute("data-tab");
       if (state.status === "corrupt") { renderRecovery(); return; }
-      if (currentTab === "recettes") renderHome(); else renderSettings();
+      if (currentTab === "recettes") {
+        if (draft) renderEditHub(draft.id); else renderHome();
+      } else renderSettings();
     });
   });
 }
@@ -303,9 +334,11 @@ function findRecipe(id) {
 function persistOrWarn(successText) {
   var res = saveData(data);
   if (res.ok) {
+    unsavedChanges = false;
     notice = { type: "ok", text: successText };
     return true;
   }
+  unsavedChanges = true;
   notice = { type: "err", text: "Enregistrement impossible sur cet appareil (" + res.error.message +
     "). Tes modifications restent affichées mais ne sont pas conservées : exporte une sauvegarde JSON depuis les Réglages." };
   return false;
@@ -313,6 +346,7 @@ function persistOrWarn(successText) {
 
 /* ---------- Écran de récupération (W01) ---------- */
 function renderRecovery() {
+  collectCurrentSection = null;
   renderNav();
   app.innerHTML = "<h1>Carnet illisible</h1>" + noticeHtml() +
     '<div class="card"><p style="margin-top:0">' + esc(state.error) + "</p>" +
@@ -339,6 +373,15 @@ function renderRecovery() {
   document.getElementById("btn-reset").addEventListener("click", function () {
     if (!window.confirm("Réinitialiser le carnet ? Les données illisibles actuelles seront remplacées par la recette initiale. Pense à exporter les données brutes avant, si tu veux pouvoir les récupérer."))
       return;
+    var preserved = storageSet(SAFETY_KEY, JSON.stringify({
+      savedAt: new Date().toISOString(), raw: state.raw
+    }));
+    if (!preserved.ok) {
+      notice = { type: "err", text: "Réinitialisation interrompue : la préservation des données brutes a échoué (" +
+        preserved.error.message + "). Rien n’a été modifié." };
+      renderRecovery();
+      return;
+    }
     var fresh = clone(SEED);
     var res = saveData(fresh);
     if (!res.ok) {
@@ -356,6 +399,7 @@ function renderRecovery() {
 
 /* ---------- Accueil : Recettes ---------- */
 function renderHome() {
+  collectCurrentSection = null;
   currentTab = "recettes";
   renderNav();
   var html = "<h1>MES RECETTES<br>AIR FRYER</h1>" +
@@ -382,6 +426,7 @@ function renderHome() {
   Array.prototype.forEach.call(app.querySelectorAll("[data-open]"), function (el) {
     el.addEventListener("click", function () { renderRecipe(el.getAttribute("data-open")); });
   });
+  bindUnsavedBanner();
   document.getElementById("btn-new").addEventListener("click", function () { renderEditHub(null); });
 }
 
@@ -395,6 +440,7 @@ function listSection(title, items) {
 function renderRecipe(id) {
   var r = findRecipe(id);
   if (!r) { renderHome(); return; }
+  collectCurrentSection = null;
   renderNav();
   var html = '<button class="back" id="btn-back">‹ Recettes</button>' + noticeHtml() +
     "<h1>" + esc(r.title) + "</h1>";
@@ -441,6 +487,7 @@ function renderRecipe(id) {
     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
+  bindUnsavedBanner();
   document.getElementById("btn-back").addEventListener("click", renderHome);
   document.getElementById("btn-edit").addEventListener("click", function () { renderEditHub(r.id); });
 }
@@ -453,6 +500,8 @@ function safetyBackupInfo() {
     var parsed = JSON.parse(got.value);
     if (parsed && parsed.data && Array.isArray(parsed.data.recipes))
       return { savedAt: parsed.savedAt || "", count: parsed.data.recipes.length, data: parsed.data };
+    if (parsed && typeof parsed.raw === "string")
+      return { savedAt: parsed.savedAt || "", count: null, raw: parsed.raw };
   } catch (e) { /* sauvegarde de sécurité illisible : signalée comme absente */ }
   return null;
 }
@@ -464,6 +513,7 @@ function storageInfoText() {
   return data.recipes.length + " recette(s), environ " + kb + " Ko sur cet appareil";
 }
 function renderSettings() {
+  collectCurrentSection = null;
   currentTab = "reglages";
   renderNav();
   var safety = safetyBackupInfo();
@@ -479,7 +529,8 @@ function renderSettings() {
     '<div class="kv"><span>Carnet actuel</span><span class="v">' + esc(storageInfoText()) + "</span></div>";
   if (safety) {
     html += '<div class="kv"><span>Sauvegarde de sécurité</span><span class="v">' +
-      safety.count + " recette(s)" + (safety.savedAt ? ", " + esc(safety.savedAt.slice(0, 10)) : "") + "</span></div>" +
+      (safety.count === null ? "données brutes préservées" : safety.count + " recette(s)") +
+      (safety.savedAt ? ", " + esc(safety.savedAt.slice(0, 10)) : "") + "</span></div>" +
       '<p class="hint">Créée automatiquement avant la dernière restauration. Elle permet de revenir au carnet précédent.</p>' +
       '<div class="toolbar">' +
       '<button class="btn" id="btn-safety-restore">Récupérer la sauvegarde de sécurité</button>' +
@@ -498,6 +549,7 @@ function renderSettings() {
     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
+  bindUnsavedBanner();
   document.getElementById("btn-export").addEventListener("click", function () {
     exportJson(data, "mes-recettes-air-fryer-sauvegarde");
     notice = { type: "ok", text: "Sauvegarde JSON exportée (" + data.recipes.length + " recette(s))." };
@@ -511,10 +563,15 @@ function renderSettings() {
   });
   if (safety) {
     document.getElementById("btn-safety-export").addEventListener("click", function () {
-      exportJson(safety.data, "mes-recettes-air-fryer-sauvegarde-securite");
+      if (safety.data) exportJson(safety.data, "mes-recettes-air-fryer-sauvegarde-securite");
+      else downloadText(safety.raw, "mes-recettes-air-fryer-donnees-brutes-preservees.json");
     });
     document.getElementById("btn-safety-restore").addEventListener("click", function () {
-      restoreData(safety.data, "la sauvegarde de sécurité");
+      if (safety.data) restoreData(safety.data, "la sauvegarde de sécurité");
+      else {
+        notice = { type: "err", text: "Ces données brutes préservées ne sont pas un carnet valide : exporte-les pour tenter une récupération, elles ne peuvent pas être restaurées telles quelles." };
+        renderSettings();
+      }
     });
   }
 }
@@ -560,22 +617,25 @@ function restoreData(incomingRaw, sourceLabel) {
     if (state.status === "corrupt") renderRecovery(); else renderSettings();
     return false;
   }
-  if (state.status !== "corrupt") {
-    var safety = storageSet(SAFETY_KEY, JSON.stringify({
-      savedAt: new Date().toISOString(), data: data
-    }));
-    if (!safety.ok) {
-      notice = { type: "err", text: "Restauration interrompue : la sauvegarde de sécurité du carnet actuel a échoué (" +
-        safety.error.message + "). Ton carnet actuel est inchangé." };
-      renderSettings();
-      return false;
-    }
+  /* W12-02 : préserver l’existant avant remplacement, y compris les données
+     brutes d’un carnet corrompu ; interrompre si la préservation échoue. */
+  var safetyPayload = state.status === "corrupt"
+    ? { savedAt: new Date().toISOString(), raw: state.raw }
+    : { savedAt: new Date().toISOString(), data: data };
+  var safety = storageSet(SAFETY_KEY, JSON.stringify(safetyPayload));
+  if (!safety.ok) {
+    notice = { type: "err", text: "Restauration interrompue : la sauvegarde de sécurité des données actuelles a échoué (" +
+      safety.error.message + "). Rien n’a été modifié." };
+    if (state.status === "corrupt") renderRecovery(); else renderSettings();
+    return false;
   }
   var res = saveData(incoming);
   if (!res.ok) {
     notice = { type: "err", text: "Restauration échouée pendant l’enregistrement (" + res.error.message +
-      "). Le carnet précédent reste récupérable via la sauvegarde de sécurité dans les Réglages." };
-    renderSettings();
+      "). Les données précédentes restent récupérables via la sauvegarde de sécurité." };
+    /* W12-02 : rester sur l’écran de récupération si le carnet était corrompu,
+       ne jamais afficher les Réglages avec des données indisponibles. */
+    if (state.status === "corrupt") renderRecovery(); else renderSettings();
     return false;
   }
   data = incoming;
@@ -609,6 +669,7 @@ function importJson(file) {
 /* ---------- Modification par rubriques indépendantes (W09, W11) ----------
    Un brouillon unique en mémoire : naviguer entre rubriques ne perd rien.
    « Enregistrer » écrit le brouillon ; « Annuler » l’abandonne après confirmation. */
+var collectCurrentSection = null; /* W12-01 : collecte des champs de la rubrique affichée */
 var draft = null;       /* recette en cours d’édition */
 var draftIsNew = false;
 var draftDirty = false;
@@ -633,6 +694,7 @@ function sectionSummary(key) {
 }
 
 function renderEditHub(id) {
+  collectCurrentSection = null;
   var existing = id ? findRecipe(id) : null;
   if (!draft || (existing && draft.id !== existing.id) || (!existing && !draftIsNew)) {
     draft = existing ? clone(existing) : {
@@ -680,6 +742,18 @@ function renderEditHub(id) {
       renderEditSection("infos");
       return;
     }
+    /* W12-04 : une tuile sans titre mais contenant des informations bloque
+       l’enregistrement avec un signalement ; seule une tuile entièrement
+       vide est écartée. La suppression volontaire reste possible dans la rubrique. */
+    var untitled = draft.tiles.filter(function (t) {
+      return !t.title.trim() && (t.mode.trim() || t.temp.trim() || t.lines.length);
+    });
+    if (untitled.length) {
+      window.alert("Une tuile de cuisson contient des réglages mais n’a pas de titre. " +
+        "Complète son titre dans la rubrique Réglages de cuisson, ou retire-la explicitement. Rien n’a été supprimé.");
+      renderEditSection("tiles");
+      return;
+    }
     draft.tiles = draft.tiles.filter(function (t) { return t.title.trim(); });
     var check = validateData({ format: FORMAT, version: FORMAT_VERSION, recipes: [draft] });
     if (!check.ok) {
@@ -723,6 +797,7 @@ function renderEditSection(key) {
       '<label>Sous-titre (facultatif)</label><input type="text" id="f-subtitle" value="' + esc(draft.subtitle) + '">');
     document.getElementById("btn-hub").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
     document.getElementById("btn-done").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
+    collectCurrentSection = collectInfos;
     function collectInfos() {
       var t = document.getElementById("f-title").value;
       var st = document.getElementById("f-subtitle").value;
@@ -745,6 +820,7 @@ function renderEditSection(key) {
     '<textarea id="f-list" style="min-height:220px" placeholder="' + esc(placeholders[key] || "") + '">' +
     esc(listToText(draft[key])) + "</textarea>" +
     '<div class="hint">Les quantités libres sont conservées telles quelles, par exemple « au feeling ».</div>');
+  collectCurrentSection = collectList;
   function collectList() {
     var list = textToList(document.getElementById("f-list").value);
     if (JSON.stringify(list) !== JSON.stringify(draft[key])) draftDirty = true;
@@ -829,6 +905,7 @@ function renderEditTiles(section) {
     tiles.push({ id: uid(), kind: "vert", title: "Poêle", mode: "", temp: "", lines: [] });
     redraw(tiles);
   });
+  collectCurrentSection = collect;
   function collect() {
     var tiles = collectTiles();
     if (JSON.stringify(tiles) !== JSON.stringify(draft.tiles)) draftDirty = true;
@@ -897,6 +974,7 @@ function renderEditTimeline(section) {
     steps.push({ time: "", title: "", text: "" });
     redraw(steps);
   });
+  collectCurrentSection = collect;
   function collect() {
     var steps = collectSteps().filter(function (s) { return s.time || s.title || s.text; });
     if (JSON.stringify(steps) !== JSON.stringify(draft.timeline)) draftDirty = true;
