@@ -9,7 +9,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 3;
-var APP_VERSION = "V0.2.1 PWA";
+var APP_VERSION = "V0.2.2 PWA";
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -317,7 +317,35 @@ function storageSet(key, value) {
   } catch (e) { return { ok: false, error: e }; }
 }
 function saveData(data) {
+  /* W21-01 : tant que la migration n’est pas sécurisée, aucune écriture ne
+     doit remplacer le carnet original. Seule la nouvelle tentative de
+     migration sécurisée (retryMigration) peut écrire. */
+  if (migrationBlocked)
+    return { ok: false, error: new Error("migration non sécurisée : écriture bloquée pour préserver le carnet original") };
   return storageSet(STORAGE_KEY, JSON.stringify(data));
+}
+function retryMigration() {
+  if (!migrationBlocked) return true;
+  var preserved = storageSet(SAFETY_KEY, JSON.stringify({
+    savedAt: new Date().toISOString(), raw: state.raw
+  }));
+  if (!preserved.ok) {
+    notice = { type: "err", text: "Nouvelle tentative échouée : la sauvegarde préalable du carnet original a échoué (" +
+      preserved.error.message + "). Le carnet original reste intact et les écritures restent bloquées." };
+    return false;
+  }
+  migrationBlocked = false;
+  var written = saveData(data);
+  if (!written.ok) {
+    migrationBlocked = true;
+    notice = { type: "err", text: "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
+      "). Le carnet original est préservé dans la sauvegarde de sécurité." };
+    return false;
+  }
+  unsavedChanges = false;
+  state.error = null;
+  notice = { type: "ok", text: "Migration sécurisée réussie : carnet original sauvegardé, carnet migré enregistré." };
+  return true;
 }
 function loadState() {
   var got = storageGet(STORAGE_KEY);
@@ -347,33 +375,41 @@ function loadState() {
      et le carnet migré reste utilisable en mémoire, sans réinitialisation. */
   var migrated = migrateData(parsed);
   var migratedCheck = validateData(migrated);
-  if (!migratedCheck.ok)
+  if (!migratedCheck.ok) {
+    migrationBlocked = true;
     return { status: "ok", data: migrated, raw: got.value,
       error: "Migration interrompue : les données migrées sont invalides (" + migratedCheck.error +
-        "). Ton carnet original est préservé tel quel." };
+        "). Ton carnet original est préservé tel quel et les écritures sont bloquées." };
+  }
   var preserved = storageSet(SAFETY_KEY, JSON.stringify({
     savedAt: new Date().toISOString(), raw: got.value
   }));
-  if (!preserved.ok)
+  if (!preserved.ok) {
+    migrationBlocked = true;
     return { status: "ok", data: migrated, raw: got.value,
       error: "Migration interrompue : la sauvegarde préalable du carnet original a échoué (" +
-        preserved.error.message + "). Ton carnet original est préservé tel quel." };
+        preserved.error.message + "). Ton carnet original est préservé tel quel et les écritures sont bloquées jusqu’à une migration sécurisée." };
+  }
   var written = saveData(migrated);
-  if (!written.ok)
+  if (!written.ok) {
+    migrationBlocked = true;
     return { status: "ok", data: migrated, raw: got.value,
       error: "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
-        "). Ton carnet original est préservé dans la sauvegarde de sécurité." };
+        "). Ton carnet original est préservé dans la sauvegarde de sécurité et les écritures sont bloquées." };
+  }
   return { status: "ok", data: migrated, raw: got.value, error: null };
 }
 
 /* ---------- État et navigation (W12) ---------- */
 var app = document.getElementById("app");
 var navEl = document.getElementById("bottom-nav");
+var migrationBlocked = false; /* W21-01 : migration non sécurisée, écritures bloquées */
 var state = loadState();
 var data = state.data;
 var notice = null;
 var currentTab = "recettes";
 var unsavedChanges = false; /* W12-03 : modifications en mémoire non encore enregistrées */
+/* migrationBlocked est déclaré avant loadState() ci-dessus (W21-01) */
 var swStatus = { state: "inconnu", detail: "Vérification en cours…" };
 var searchQuery = "";
 var filterFavorites = false;
@@ -492,7 +528,12 @@ function noticeHtml() {
     html += '<div class="notice ' + notice.type + '">' + esc(notice.text) + "</div>";
     notice = null;
   }
-  if (unsavedChanges) {
+  if (migrationBlocked) {
+    html += '<div class="notice err">Migration interrompue : ton carnet original est préservé tel quel ' +
+      "et les enregistrements sont bloqués pour le protéger. " +
+      '<button class="small-btn" id="btn-retry-migration" type="button">Relancer la migration sécurisée</button></div>';
+  }
+  if (unsavedChanges && !migrationBlocked) {
     html += '<div class="notice err">Modifications non enregistrées sur cet appareil. ' +
       "Elles restent affichées mais seront perdues à la fermeture. " +
       '<button class="small-btn" id="btn-retry-save" type="button">Réessayer l’enregistrement</button> ' +
@@ -501,6 +542,11 @@ function noticeHtml() {
   return html;
 }
 function bindUnsavedBanner() {
+  var retryMigrationBtn = document.getElementById("btn-retry-migration");
+  if (retryMigrationBtn) retryMigrationBtn.addEventListener("click", function () {
+    retryMigration();
+    renderHome();
+  });
   var retry = document.getElementById("btn-retry-save");
   if (retry) retry.addEventListener("click", function () {
     if (persistOrWarn("Modifications enregistrées sur cet appareil.")) renderHome();
