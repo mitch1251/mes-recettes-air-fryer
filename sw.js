@@ -1,9 +1,12 @@
 "use strict";
-/* Service worker — MES RECETTES AIR FRYER V0.1.1 PWA
-   Met l’application en cache pour le fonctionnement hors connexion.
-   Les recettes vivent dans le stockage local du navigateur, jamais dans ce cache :
-   une mise à jour de l’application ne touche donc pas aux données. */
-var CACHE = "mes-recettes-air-fryer-v0.1.1";
+/* Service worker — MES RECETTES AIR FRYER V0.1.3 PWA
+   Hors connexion après le premier chargement.
+   Cloisonnement (W08) : préfixe de cache propre à cette application ;
+   le nettoyage ne supprime que les anciennes versions de SES caches,
+   jamais ceux d’autres applications hébergées sur la même origine.
+   Les recettes vivent dans le stockage local, jamais dans ce cache. */
+var CACHE_PREFIX = "mes-recettes-air-fryer-";
+var CACHE = CACHE_PREFIX + "v0.1.3";
 var ASSETS = [
   ".",
   "index.html",
@@ -26,7 +29,9 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE) return caches.delete(key);
+        if (key.indexOf(CACHE_PREFIX) === 0 && key !== CACHE)
+          return caches.delete(key);
+        return null;
       }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -43,7 +48,6 @@ self.addEventListener("fetch", function (event) {
         }
         return response;
       }).catch(function () { return cached; });
-      /* Réponse immédiate depuis le cache si disponible, mise à jour en arrière-plan. */
       return cached || network;
     })
   );

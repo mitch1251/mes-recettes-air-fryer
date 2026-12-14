@@ -1,33 +1,15 @@
-# MES RECETTES AIR FRYER
+# MES RECETTES AIR FRYER — V0.1.3 PWA (candidate)
 
 Mon carnet personnel de recettes.
 
-Application web installable (PWA), pensée d’abord pour iPhone, utilisable aussi sur PC.
-Aucun serveur de données, aucun compte : les recettes sont enregistrées localement
-sur l’appareil, avec sauvegarde et restauration JSON.
+Application personnelle installable (PWA), pensée d’abord pour l’iPhone :
+consultation, création et modification de recettes par rubriques, grandes tuiles
+de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
+restauration JSON contrôlée avec sauvegarde de sécurité.
 
-## Version
+Candidate de la mission 3 (consolidation W12-01 à W12-04, précisions R01 à R03), préparée sur une branche
+distincte pour contre-vérification indépendante. La version publique reste la
+V0.1.1 tant qu’elle n’a pas été validée.
 
-MES RECETTES AIR FRYER — V0.1.1 PWA (lot 1)
-
-- Accueil et consultation complète des recettes
-- Création et modification par rubriques
-- Grandes tuiles de cuisson personnalisables (tiroir 1, tiroir 2, poêle…)
-- Chronologie manuelle modifiable
-- Enregistrement local sur l’appareil
-- Sauvegarde JSON complète et restauration JSON contrôlée
-- Fonctionnement hors connexion après le premier chargement
-
-## Installation sur iPhone
-
-1. Ouvrir l’adresse de l’application dans Safari.
-2. Toucher le bouton Partager.
-3. Choisir « Sur l’écran d’accueil », puis « Ajouter ».
-
-## Fichiers
-
-- `index.html` — page et styles
-- `app.js` — logique de l’application et recette initiale
-- `manifest.webmanifest` — manifeste PWA
-- `sw.js` — service worker (hors connexion)
-- `icons/` — icônes de l’application
+Aucun serveur de données, aucun compte utilisateur : les recettes vivent dans
+le stockage local de l’appareil.
