@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.2.0 PWA (candidate, lot 2A)
+# MES RECETTES AIR FRYER — V0.2.1 PWA (candidate, lot 2A corrigé)
 
 Mon carnet personnel de recettes.
 
@@ -7,7 +7,7 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Candidate de la mission 4, lot 2A : duplication, corbeille, catégories, favoris, recherche et filtres, préparée sur une branche
+Candidate de la mission 5 : corrections W20-01 à W20-05 du lot 2A, préparée sur une branche
 distincte pour contre-vérification indépendante. La version publique reste la
 V0.1.1 tant qu’elle n’a pas été validée.
 
