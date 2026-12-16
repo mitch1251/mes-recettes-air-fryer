@@ -81,7 +81,7 @@ ul.plain{margin:0;padding-left:22px} ul.plain li{margin:8px 0;font-size:17px}
 .section-row .summary{color:var(--muted);font-size:15px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .section-row .chevron{color:var(--muted);font-size:22px}
 label{display:block;font-weight:700;margin:18px 0 6px;font-size:15px}
-input[type=text],textarea,select{width:100%;font:inherit;font-size:17px;padding:13px 14px;border:1.5px solid #e5dccd;border-radius:14px;background:#fff;color:var(--ink)}
+input[type=text],input[type=date],textarea,select{width:100%;font:inherit;font-size:17px;padding:13px 14px;border:1.5px solid #e5dccd;border-radius:14px;background:#fff;color:var(--ink)}
 textarea{min-height:110px;resize:vertical}
 .hint{color:var(--muted);font-size:14px;margin-top:5px}
 .edit-tile{border:2px dashed #e0d4c2;border-radius:20px;padding:16px;margin:14px 0}
@@ -100,6 +100,13 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
 .hidden{display:none}
 .heart{float:right;background:none;border:0;font-size:28px;line-height:1;cursor:pointer;color:#e0245e;padding:2px 4px}
 .recipe-card{position:relative}
+.cat-chips{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 4px}
+.cat-chip{border:1.5px solid #e5dccd;background:#fff;color:var(--ink);border-radius:999px;
+  min-height:44px;padding:10px 16px;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.cat-chip.selected{background:var(--beige);color:var(--beige-ink);border-color:transparent}
+.cat-chip:active{transform:scale(.98)}
+.ingredient-group{font-size:17px;margin:18px 0 6px;color:var(--beige-ink)}
+.ingredient-group:first-child{margin-top:0}
 </style>
 </head>
 <body>
