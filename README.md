@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.4.0 PWA (candidate, lot 2C ergonomie)
+# MES RECETTES AIR FRYER — V0.5.0 PWA (candidate, lot 3 simplifié)
 
 Mon carnet personnel de recettes.
 
@@ -7,16 +7,17 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Candidate du lot 2C, exclusivement consacrée à huit améliorations
-ergonomiques constatées lors des essais réels sur iPhone : liste déroulante des
-modes de cuisson avec « Autre » personnalisé (P01), libellés de couleurs
-raccourcis (P02), commandes compactes des étapes (P03), présentation des
-catégories dans les Réglages (P06), pavés de rubriques sur deux lignes (P09),
-bouton « Nouvelle recette » en haut de l’accueil (P10), espacement inférieur et
-zones de sécurité (P11), pavé prix de revient aéré (P12). Aucune nouvelle
-fonctionnalité hors périmètre, aucune refonte, format de données 4 inchangé,
-aucune migration. Préparée sur une branche distincte ; publication uniquement
-après contre-recette indépendante et autorisation de Michel.
+Candidate du lot 3 simplifié, limitée à trois évolutions d’assistance à la
+cuisson : programmation facultative des cuissons (Cuissons indépendantes,
+SYNC — Fin simultanée, MATCH — Réglages identiques, information seulement),
+température cible à cœur facultative par tuile, associée à l’aliment concerné,
+et contrôles élémentaires sur les champs structurés (températures et durées
+purement numériques manifestement invalides, durées libres toujours
+préservées). Aucune chronologie automatique, aucune minuterie, aucune
+connexion au Ninja, aucun import individuel JSON dans cette version.
+Format de données 5, migration sécurisée depuis les formats 1 à 4.
+Préparée sur une branche distincte ; publication uniquement après
+contre-recette indépendante et autorisation de Michel.
 
 Aucun serveur de données, aucun compte utilisateur : les recettes vivent dans
 le stockage local de l’appareil.
