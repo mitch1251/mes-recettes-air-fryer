@@ -1,15 +1,21 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.4.0 PWA (candidate, lot 2C ergonomie)
-   Huit améliorations ergonomiques P01, P02, P03, P06, P09, P10, P11, P12.
-   Format de données 4 inchangé, aucune migration.
+/* MES RECETTES AIR FRYER — V0.5.0 PWA (candidate, lot 3 simplifié)
+   Assistance à la cuisson : C04 programmation facultative des cuissons,
+   C06 température cible à cœur facultative par tuile, C10 contrôles
+   élémentaires sur les champs structurés.
+   Format de données 5 : les nouveaux champs facultatifs sont explicites,
+   car le validateur strict refuse les champs inconnus — un carnet enrichi
+   déclaré au format 4 serait illisible par la V0.4.0 sans le dire.
+   Migration sécurisée depuis les formats 1 à 4 (sauvegarde préalable,
+   blocage des écritures en cas d’échec, W21-01).
    Sécurité des données : jamais d'écrasement silencieux, validation stricte,
    sauvegarde de sécurité avant migration et avant restauration. */
 
 var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
-var FORMAT_VERSION = 4;
-var APP_VERSION = "V0.4.0 PWA";
+var FORMAT_VERSION = 5;
+var APP_VERSION = "V0.5.0 PWA";
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -47,21 +53,21 @@ var SEED = {
       ],
       tiles: [
         {
-          id: "t1", kind: "beige", title: "Tiroir 1", mode: "AIR FRY", temp: "200",
+          id: "t1", kind: "beige", title: "Tiroir 1", mode: "AIR FRY", temp: "200", coreFood: "", coreTemp: "",
           lines: [
             { label: "Poulet", value: "environ 25 min" },
             { label: "Courgettes", value: "12 min" }
           ]
         },
         {
-          id: "t2", kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "240",
+          id: "t2", kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "240", coreFood: "", coreTemp: "",
           lines: [
             { label: "Préchauffage", value: "5 min" },
             { label: "Riz", value: "16 min" }
           ]
         },
         {
-          id: "t3", kind: "vert", title: "Poêle", mode: "Feu moyen", temp: "",
+          id: "t3", kind: "vert", title: "Poêle", mode: "Feu moyen", temp: "", coreFood: "", coreTemp: "",
           lines: [
             { label: "Champignons", value: "20 à 30 min" },
             { label: "Ail et persil", value: "facultatifs" }
@@ -90,7 +96,8 @@ var SEED = {
       status: null,
       lastTried: null,
       nextAdjustments: "",
-      totalCost: null
+      totalCost: null,
+      cookingProgram: null
     }
   ]
 };
@@ -119,6 +126,53 @@ function esc(s) {
    Les quantités libres (« au feeling ») restent de simples textes. */
 var TILE_KINDS = ["beige", "bleu", "vert", "rose"];
 var STATUS_LABELS = { "a-tester": "À tester", "testee": "Testée", "validee": "Validée" };
+var PROGRAM_LABELS = {
+  "independantes": "Cuissons indépendantes",
+  "sync": "SYNC — Fin simultanée",
+  "match": "MATCH — Réglages identiques"
+};
+/* C10 : contrôles élémentaires, uniquement sur les champs structurés.
+   Bornes volontairement conservatrices, « manifestement invalide » seulement :
+   - température de cuisson : nombre strictement positif, au plus 400 °C
+     (au-delà, c’est une faute de frappe, aucun appareil domestique) ;
+   - température à cœur : nombre strictement positif, au plus 150 °C
+     (un aliment cuit à cœur reste très en dessous, l’eau bout à 100 °C) ;
+   - durée : contrôlée seulement si elle est purement numérique
+     (« 12 », « 12 min », « -5 min ») ; les durées libres (« environ 25 min »,
+     « 3 à 5 min », « selon la cuisson ») ne sont jamais refusées.
+   Aucune correction automatique : la saisie est conservée et signalée. */
+function parseTempInput(v) {
+  var text = String(v == null ? "" : v).trim().replace(/°\s*C$/i, "").trim();
+  if (text === "") return { ok: true, value: null };
+  var n = Number(text.replace(",", "."));
+  if (!isFinite(n)) return { ok: false };
+  return { ok: true, value: n };
+}
+function cookingControlsError(tiles) {
+  for (var i = 0; i < tiles.length; i++) {
+    var t = tiles[i];
+    var name = t.title && t.title.trim() ? t.title.trim() : "tuile n°" + (i + 1);
+    var temp = parseTempInput(t.temp);
+    if (!temp.ok || (temp.value !== null && (temp.value <= 0 || temp.value > 400)))
+      return { error: "temperature-invalide",
+        message: "La température de cuisson de « " + name + " » semble invalide (" +
+          t.temp + "). Corrige-la ou laisse le champ vide. Ta saisie est conservée." };
+    var core = parseTempInput(t.coreTemp);
+    if (!core.ok || (core.value !== null && (core.value <= 0 || core.value > 150)))
+      return { error: "temperature-coeur-invalide",
+        message: "La température à cœur de « " + name + " » semble invalide (" +
+          t.coreTemp + "). Corrige-la ou laisse le champ vide. Ta saisie est conservée." };
+    for (var l = 0; l < t.lines.length; l++) {
+      var value = String(t.lines[l].value || "").trim();
+      var m = value.match(/^(-?\d+(?:[.,]\d+)?)\s*(min|mn|minutes?|h|heures?|s|sec|secondes?)?$/i);
+      if (m && Number(m[1].replace(",", ".")) <= 0)
+        return { error: "duree-invalide",
+          message: "La durée « " + value + " » de « " + name +
+            " » est négative ou nulle. Corrige-la ; les durées libres comme « environ 25 min » restent acceptées. Ta saisie est conservée." };
+    }
+  }
+  return null;
+}
 function isValidDateString(v) {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   var d = new Date(v + "T12:00:00Z");
@@ -163,9 +217,10 @@ function validateData(data) {
   }
   if (data.format !== FORMAT)
     return fail("Ce fichier n’est pas une sauvegarde MES RECETTES AIR FRYER.");
-  if (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4)
+  if (data.version !== 1 && data.version !== 2 && data.version !== 3 &&
+      data.version !== 4 && data.version !== 5)
     return fail("Version de format incompatible : " + JSON.stringify(data.version) +
-      " (versions acceptées : 1, 2, 3 et 4).");
+      " (versions acceptées : 1, 2, 3, 4 et 5).");
   if (data.exportedAt !== undefined && typeof data.exportedAt !== "string")
     return fail("Le champ exportedAt doit être un texte.");
   if (!Array.isArray(data.recipes))
@@ -205,7 +260,9 @@ function validateData(data) {
       ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations"]
       : data.version === 3
         ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryId", "favorite"]
-        : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost"];
+        : data.version === 4
+          ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost"]
+          : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost", "cookingProgram"];
   var seenIds = [];
   var allRecipes = data.recipes.slice();
   if (data.version >= 3) {
@@ -244,7 +301,7 @@ function validateData(data) {
       if (typeof rec.favorite !== "boolean")
         return fail(where + " invalide : le statut favori doit être vrai ou faux.");
     }
-    if (data.version === 4) {
+    if (data.version >= 4) {
       if (!Array.isArray(rec.categoryIds) ||
           rec.categoryIds.some(function (id) { return categoryIds.indexOf(id) < 0; }) ||
           new Set(rec.categoryIds).size !== rec.categoryIds.length)
@@ -265,6 +322,10 @@ function validateData(data) {
            rec.totalCost < 0 || rec.totalCost > 100000))
         return fail(where + " invalide : le coût total doit être un montant positif ou vide.");
     }
+    if (data.version === 5 &&
+        rec.cookingProgram !== null &&
+        ["independantes", "sync", "match"].indexOf(rec.cookingProgram) < 0)
+      return fail(where + " invalide : programmation des cuissons inconnue.");
     var lists = data.version === 1
       ? ["preparation", "vigilance"]
       : ["ingredients", "preparation", "vigilance", "observations"];
@@ -279,9 +340,12 @@ function validateData(data) {
       var tile = rec.tiles[t];
       if (!tile || typeof tile !== "object" || Array.isArray(tile))
         return fail(where + " invalide : tuile n°" + (t + 1) + " incorrecte.");
+      var tileKeys = data.version === 5
+        ? ["id", "kind", "title", "mode", "temp", "coreFood", "coreTemp", "lines"]
+        : ["id", "kind", "title", "mode", "temp", "lines"];
       var tKeys = Object.keys(tile);
       for (var tk = 0; tk < tKeys.length; tk++) {
-        if (["id", "kind", "title", "mode", "temp", "lines"].indexOf(tKeys[tk]) < 0)
+        if (tileKeys.indexOf(tKeys[tk]) < 0)
           return fail(where + " invalide : champ inconnu « " + tKeys[tk] + " » dans une tuile.");
       }
       if (typeof tile.id !== "string" || !tile.id.trim())
@@ -295,6 +359,9 @@ function validateData(data) {
         return fail(where + " invalide : titre de tuile manquant.");
       if (typeof tile.mode !== "string" || typeof tile.temp !== "string")
         return fail(where + " invalide : mode et température doivent être des textes.");
+      if (data.version === 5 &&
+          (typeof tile.coreFood !== "string" || typeof tile.coreTemp !== "string"))
+        return fail(where + " invalide : aliment et température à cœur doivent être des textes.");
       if (!Array.isArray(tile.lines))
         return fail(where + " invalide : lignes de cuisson absentes dans une tuile.");
       for (var ln = 0; ln < tile.lines.length; ln++) {
@@ -324,14 +391,17 @@ function validateData(data) {
   return { ok: true };
 }
 
-/* Migration sans perte vers le format 4 (lot 2B simplifié) :
+/* Migration sans perte vers le format 5 (lot 3 simplifié) :
    - format 1 : ingrédients et observations démarrent vides ;
    - formats 1 et 2 : catégories initiales proposées, aucune catégorie,
      aucun favori ni aucune nouvelle information attribués ;
    - format 3 : categoryId devient categoryIds (liste, vide si null),
      favoris, catégories et corbeille intégralement préservés ;
-   - nouvelles informations facultatives : null / texte vide, jamais inventées. */
-function migrateRecipeTo4(r, version) {
+   - nouvelles informations facultatives : null / texte vide, jamais inventées ;
+   - format 4 : tout est préservé, cookingProgram démarre à null et chaque
+     tuile reçoit coreFood/coreTemp vides, aucune programmation ni aucune
+     température à cœur attribuées automatiquement. */
+function migrateRecipeTo5(r, version) {
   var copy;
   if (version === 1) {
     copy = {
@@ -345,16 +415,27 @@ function migrateRecipeTo4(r, version) {
   } else {
     copy = clone(r);
   }
-  copy.categoryIds = version === 3
-    ? (r.categoryId ? [r.categoryId] : [])
-    : [];
-  delete copy.categoryId;
-  copy.favorite = version === 3 ? r.favorite : false;
-  copy.servings = null;
-  copy.status = null;
-  copy.lastTried = null;
-  copy.nextAdjustments = "";
-  copy.totalCost = null;
+  if (version === 4) {
+    copy.cookingProgram = null;
+  } else {
+    copy.categoryIds = version === 3
+      ? (r.categoryId ? [r.categoryId] : [])
+      : [];
+    delete copy.categoryId;
+    copy.favorite = version === 3 ? r.favorite : false;
+    copy.servings = null;
+    copy.status = null;
+    copy.lastTried = null;
+    copy.nextAdjustments = "";
+    copy.totalCost = null;
+    copy.cookingProgram = null;
+  }
+  copy.tiles = copy.tiles.map(function (t) {
+    var tile = clone(t);
+    if (tile.coreFood === undefined) tile.coreFood = "";
+    if (tile.coreTemp === undefined) tile.coreTemp = "";
+    return tile;
+  });
   return copy;
 }
 function migrateData(data) {
@@ -365,10 +446,10 @@ function migrateData(data) {
     categories: data.version >= 3 ? clone(data.categories) : defaultCategories(),
     trash: data.version >= 3
       ? data.trash.map(function (e) {
-          return { recipe: migrateRecipeTo4(e.recipe, data.version), deletedAt: e.deletedAt };
+          return { recipe: migrateRecipeTo5(e.recipe, data.version), deletedAt: e.deletedAt };
         })
       : [],
-    recipes: data.recipes.map(function (r) { return migrateRecipeTo4(r, data.version); })
+    recipes: data.recipes.map(function (r) { return migrateRecipeTo5(r, data.version); })
   };
 }
 
@@ -519,7 +600,8 @@ function visibleRecipes() {
 function saveDraft() {
   if (!draft.title.trim()) return { ok: false, error: "titre-manquant" };
   var untitled = draft.tiles.filter(function (t) {
-    return !t.title.trim() && (t.mode.trim() || t.temp.trim() || t.lines.length);
+    return !t.title.trim() && (t.mode.trim() || t.temp.trim() ||
+      (t.coreFood || "").trim() || (t.coreTemp || "").trim() || t.lines.length);
   });
   if (untitled.length) return { ok: false, error: "tuile-sans-titre" };
   var servings = parseServingsInput(draft.servings);
@@ -528,12 +610,15 @@ function saveDraft() {
   if (!cost.ok) return { ok: false, error: "cout-invalide" };
   if (draft.lastTried && !isValidDateString(draft.lastTried))
     return { ok: false, error: "date-invalide" };
+  var controls = cookingControlsError(draft.tiles.filter(function (t) { return t.title.trim(); }));
+  if (controls) return { ok: false, error: controls.error, message: controls.message };
   var candidate = clone(data);
   var cleanDraft = clone(draft);
   cleanDraft.servings = servings.value;
   cleanDraft.totalCost = cost.value;
   cleanDraft.lastTried = cleanDraft.lastTried || null;
   cleanDraft.status = cleanDraft.status || null;
+  cleanDraft.cookingProgram = cleanDraft.cookingProgram || null;
   cleanDraft.nextAdjustments = cleanDraft.nextAdjustments || "";
   cleanDraft.categoryIds = (cleanDraft.categoryIds || []).filter(function (id, i, arr) {
     return arr.indexOf(id) === i;
@@ -545,7 +630,7 @@ function saveDraft() {
     return x;
   });
   if (!found) candidate.recipes.push(cleanDraft);
-  /* W20-01 : valider le carnet complet au format 4, catégories et corbeille
+  /* W20-01 : valider le carnet complet au format 5, catégories et corbeille
      comprises, avant toute écriture. */
   var check = validateData(candidate);
   if (!check.ok) return { ok: false, error: check.error };
@@ -868,12 +953,15 @@ function renderRecipe(id) {
   var html = '<button class="back" id="btn-back">‹ Recettes</button>' + noticeHtml() +
     "<h1>" + esc(r.title) + "</h1>";
   if (r.subtitle) html += '<p class="subtitle">' + esc(r.subtitle) + "</p>";
-  if (recipeCategoryNames(r).length || r.status) {
+  if (recipeCategoryNames(r).length || r.status || r.cookingProgram) {
     html += '<div class="chips">';
     recipeCategoryNames(r).forEach(function (name) {
       html += '<span class="chip beige">' + esc(name) + "</span>";
     });
     if (r.status) html += '<span class="chip vert">' + esc(STATUS_LABELS[r.status]) + "</span>";
+    if (r.cookingProgram)
+      html += '<span class="chip bleu">Programmation : ' +
+        esc(PROGRAM_LABELS[r.cookingProgram] || r.cookingProgram) + "</span>";
     html += "</div>";
   }
   var perPerson = pricePerPerson(r);
@@ -901,6 +989,10 @@ function renderRecipe(id) {
         '<div class="tile-title">' + esc(t.title) + "</div>";
       if (t.mode) html += '<div class="mode">' + esc(t.mode) + "</div>";
       if (t.temp) html += '<div class="temp">' + esc(t.temp) + "<small> °C</small></div>";
+      if ((t.coreTemp || "").trim())
+        html += '<div class="core-temp">À cœur' +
+          ((t.coreFood || "").trim() ? " : " + esc(t.coreFood.trim()) : "") +
+          " ≥ " + esc(t.coreTemp.trim()) + " °C</div>";
       if (t.lines.length) {
         html += "<ul>";
         t.lines.forEach(function (l) {
@@ -1277,12 +1369,12 @@ function renderEditHub(id) {
       id: uid(data.recipes.map(function (r) { return r.id; })),
       title: "", subtitle: "", ingredients: [], preparation: [],
       tiles: [
-        { id: uid(), kind: "beige", title: "Tiroir 1", mode: "AIR FRY", temp: "", lines: [] },
-        { id: uid(), kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "", lines: [] }
+        { id: uid(), kind: "beige", title: "Tiroir 1", mode: "AIR FRY", temp: "", coreFood: "", coreTemp: "", lines: [] },
+        { id: uid(), kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "", coreFood: "", coreTemp: "", lines: [] }
       ],
       timeline: [], vigilance: [], observations: [],
       categoryIds: [], favorite: false, servings: null, status: null,
-      lastTried: null, nextAdjustments: "", totalCost: null
+      lastTried: null, nextAdjustments: "", totalCost: null, cookingProgram: null
     };
     draftIsNew = !existing;
     draftDirty = false;
@@ -1334,6 +1426,12 @@ function renderEditHub(id) {
     if (!result.ok && result.error === "date-invalide") {
       window.alert("La date du dernier essai est invalide. Ta saisie est conservée.");
       renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && (result.error === "temperature-invalide" ||
+        result.error === "temperature-coeur-invalide" || result.error === "duree-invalide")) {
+      window.alert(result.message);
+      renderEditSection("tiles");
       return;
     }
     if (!result.ok && result.error === "tuile-sans-titre") {
@@ -1400,6 +1498,13 @@ function renderEditSection(key) {
         return '<option value="' + k + '"' + (draft.status === k ? " selected" : "") + ">" +
           STATUS_LABELS[k] + "</option>";
       }).join("") + "</select>" +
+      '<label>Programmation des cuissons (facultatif)</label><select id="f-cooking-program">' +
+      '<option value="">Non précisée</option>' +
+      Object.keys(PROGRAM_LABELS).map(function (k) {
+        return '<option value="' + k + '"' + (draft.cookingProgram === k ? " selected" : "") + ">" +
+          PROGRAM_LABELS[k] + "</option>";
+      }).join("") + "</select>" +
+      '<div class="hint">Information seulement : aucun calcul de synchronisation, aucun réglage modifié automatiquement.</div>' +
       '<label>Date du dernier essai (facultatif)</label>' +
       '<input type="date" id="f-last-tried" value="' + esc(draft.lastTried || "") + '">' +
       '<label>Ajustements pour la prochaine fois (facultatif)</label>' +
@@ -1421,16 +1526,17 @@ function renderEditSection(key) {
     collectCurrentSection = collectInfos;
     function collectInfos() {
       var before = JSON.stringify([draft.title, draft.subtitle, draft.categoryIds,
-        draft.servings, draft.totalCost, draft.status, draft.lastTried, draft.nextAdjustments]);
+        draft.servings, draft.totalCost, draft.status, draft.cookingProgram, draft.lastTried, draft.nextAdjustments]);
       draft.title = document.getElementById("f-title").value;
       draft.subtitle = document.getElementById("f-subtitle").value;
       draft.servings = document.getElementById("f-servings").value.trim();
       draft.totalCost = document.getElementById("f-total-cost").value.trim();
       draft.status = document.getElementById("f-status").value || null;
+      draft.cookingProgram = document.getElementById("f-cooking-program").value || null;
       draft.lastTried = document.getElementById("f-last-tried").value || null;
       draft.nextAdjustments = document.getElementById("f-next-adjustments").value.trim();
       var after = JSON.stringify([draft.title, draft.subtitle, draft.categoryIds,
-        draft.servings, draft.totalCost, draft.status, draft.lastTried, draft.nextAdjustments]);
+        draft.servings, draft.totalCost, draft.status, draft.cookingProgram, draft.lastTried, draft.nextAdjustments]);
       if (before !== after) draftDirty = true;
     }
     return;
@@ -1485,6 +1591,10 @@ function tileEditorHtml(t) {
     '<select class="f-tile-mode-select" aria-label="Mode de cuisson">' + modeOptions + "</select></div>" +
     '<div><label>Température (°C)</label>' +
     '<input type="text" inputmode="numeric" class="f-tile-temp" value="' + esc(t.temp) + '" placeholder="200"></div></div>' +
+    '<div class="row"><div><label>Aliment à cœur (facultatif)</label>' +
+    '<input type="text" class="f-tile-core-food" value="' + esc(t.coreFood || "") + '" placeholder="Poulet"></div>' +
+    '<div><label>Température à cœur min. (°C, facultatif)</label>' +
+    '<input type="text" inputmode="numeric" class="f-tile-core-temp" value="' + esc(t.coreTemp || "") + '" placeholder="74"></div></div>' +
     '<div class="f-tile-mode-custom-wrap' + (knownMode ? " hidden" : "") + '">' +
     '<label>Mode personnalisé</label>' +
     '<input type="text" class="f-tile-mode-custom" value="' + esc(knownMode ? "" : t.mode) +
@@ -1511,6 +1621,8 @@ function collectTiles() {
         ? el.querySelector(".f-tile-mode-custom").value.trim()
         : modeSelect,
       temp: el.querySelector(".f-tile-temp").value.trim(),
+      coreFood: el.querySelector(".f-tile-core-food").value.trim(),
+      coreTemp: el.querySelector(".f-tile-core-temp").value.trim(),
       lines: lines
     });
   });
@@ -1553,7 +1665,7 @@ function renderEditTiles(section) {
   });
   document.getElementById("btn-add-tile").addEventListener("click", function () {
     var tiles = collectTiles();
-    tiles.push({ id: uid(), kind: "vert", title: "Poêle", mode: "", temp: "", lines: [] });
+    tiles.push({ id: uid(), kind: "vert", title: "Poêle", mode: "", temp: "", coreFood: "", coreTemp: "", lines: [] });
     redraw(tiles);
   });
   collectCurrentSection = collect;
