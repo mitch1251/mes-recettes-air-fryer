@@ -1,7 +1,7 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.3.0 PWA (candidate, lot 2B simplifié)
-   Catégories multiples, personnes, statut, suivi et prix de revient simplifié.
-   Groupes d'ingrédients par ligne d'en-tête « ## Nom » dans le texte existant.
+/* MES RECETTES AIR FRYER — V0.4.0 PWA (candidate, lot 2C ergonomie)
+   Huit améliorations ergonomiques P01, P02, P03, P06, P09, P10, P11, P12.
+   Format de données 4 inchangé, aucune migration.
    Sécurité des données : jamais d'écrasement silencieux, validation stricte,
    sauvegarde de sécurité avant migration et avant restauration. */
 
@@ -9,7 +9,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 4;
-var APP_VERSION = "V0.3.1 PWA";
+var APP_VERSION = "V0.4.0 PWA";
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -754,7 +754,9 @@ function renderHome() {
   currentTab = "recettes";
   renderNav();
   var html = "<h1>MES RECETTES<br>AIR FRYER</h1>" +
-    '<p class="subtitle">Mon carnet personnel de recettes</p>' + noticeHtml();
+    '<p class="subtitle">Mon carnet personnel de recettes</p>' +
+    '<button class="new-recipe-btn" id="btn-new" type="button">+ Nouvelle recette</button>' +
+    noticeHtml();
   if (state.error && state.status !== "ok")
     html += '<div class="notice err">' + esc(state.error) + "</div>";
   html += '<label class="hidden" for="search">Rechercher</label>' +
@@ -778,7 +780,7 @@ function renderHome() {
     "</div>";
   var list = visibleRecipes();
   if (!data.recipes.length)
-    html += '<div class="card">Aucune recette pour le moment.<br>Crée ta première recette avec le bouton ci-dessous.</div>';
+    html += '<div class="card">Aucune recette pour le moment.<br>Crée ta première recette avec le bouton ci-dessus.</div>';
   else if (!list.length)
     html += '<div class="card">Aucune recette ne correspond à cette recherche.<br>Essaie un autre mot ou réinitialise les filtres.</div>';
   list.forEach(function (r) {
@@ -797,8 +799,7 @@ function renderHome() {
     });
     html += "</div></div>";
   });
-  html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>" +
-    '<button class="fab" id="btn-new">+ Nouvelle recette</button>';
+  html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   bindUnsavedBanner();
   var search = document.getElementById("search");
@@ -877,11 +878,17 @@ function renderRecipe(id) {
   }
   var perPerson = pricePerPerson(r);
   if (r.servings || perPerson !== null) {
-    html += '<section class="tile vert"><div class="tile-title">Personnes et prix de revient</div>';
-    if (r.servings) html += '<div class="mode">Pour ' + r.servings + " personne(s)</div>";
+    html += '<section class="tile vert price-tile"><div class="tile-title">Prix de revient</div>';
+    if (r.servings)
+      html += '<div class="price-people">Pour ' + r.servings +
+        (r.servings === 1 ? " personne" : " personnes") + "</div>";
     if (perPerson !== null)
-      html += '<div class="mode">Coût total estimé : ' + formatEuro(r.totalCost) +
-        " · soit " + formatEuro(perPerson) + " par personne</div>";
+      html += '<div class="price-grid">' +
+        '<div class="price-cell"><div class="price-label">Coût total</div>' +
+        '<div class="price-amount">' + formatEuro(r.totalCost) + "</div></div>" +
+        '<div class="price-cell"><div class="price-label">Par personne</div>' +
+        '<div class="price-amount">' + formatEuro(perPerson) + "</div></div></div>" +
+        '<div class="price-note">Coût estimé</div>';
     html += "</section>";
   }
   html += ingredientsSection(r.ingredients);
@@ -1008,9 +1015,15 @@ function renderSettings() {
     data.categories.map(function (c) {
       var count = data.recipes.filter(function (r) { return (r.categoryIds || []).indexOf(c.id) >= 0; }).length +
         data.trash.filter(function (e) { return (e.recipe.categoryIds || []).indexOf(c.id) >= 0; }).length;
-      return '<div class="kv"><span>' + esc(c.name) + " (" + count + ' recette(s))</span>' +
-        '<span><button class="small-btn" data-cat-rename="' + esc(c.id) + '">Renommer</button> ' +
-        '<button class="small-btn danger" data-cat-remove="' + esc(c.id) + '">Retirer</button></span></div>';
+      return '<div class="category-row"><span class="category-main">' +
+        '<span class="category-name">' + esc(c.name) + "</span>" +
+        '<span class="category-count">' + count + (count === 1 ? " recette" : " recettes") + "</span></span>" +
+        '<span class="category-actions">' +
+        '<button class="icon-btn" type="button" data-cat-rename="' + esc(c.id) +
+        '" aria-label="Renommer la catégorie ' + esc(c.name) + '" title="Renommer">✎</button>' +
+        '<button class="icon-btn danger" type="button" data-cat-remove="' + esc(c.id) +
+        '" aria-label="Retirer la catégorie ' + esc(c.name) + '" title="Retirer">🗑</button>' +
+        "</span></div>";
     }).join("") +
     '<div class="line-row"><span class="grow"><input type="text" id="new-category" placeholder="Nouvelle catégorie"></span>' +
     '<button class="small-btn" id="btn-cat-add">Créer</button></div>' +
@@ -1245,11 +1258,15 @@ var SECTIONS = [
 function sectionSummary(key) {
   if (key === "infos") return draft.title || "Sans titre";
   if (key === "tiles")
-    return draft.tiles.length ? draft.tiles.map(function (t) { return t.title; }).join(", ") : "Aucune tuile";
+    return draft.tiles.length
+      ? draft.tiles.length + (draft.tiles.length === 1 ? " tuile" : " tuiles")
+      : "Aucune tuile";
   if (key === "timeline")
-    return draft.timeline.length ? draft.timeline.length + " étape(s)" : "Aucune étape";
+    return draft.timeline.length
+      ? draft.timeline.length + (draft.timeline.length === 1 ? " étape" : " étapes")
+      : "Aucune étape";
   var list = draft[key];
-  return list.length ? list.length + " ligne(s) — " + list[0] : "Vide";
+  return list.length ? list.length + (list.length === 1 ? " ligne" : " lignes") : "Vide";
 }
 
 function renderEditHub(id) {
@@ -1340,7 +1357,8 @@ function listToText(list) { return list.join("\n"); }
 function textToList(text) {
   return text.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
 }
-var KIND_LABELS = { beige: "Beige pastel (tiroir 1)", bleu: "Bleu pastel (tiroir 2)", vert: "Vert pastel (poêle)", rose: "Rose pastel" };
+var KIND_LABELS = { beige: "Beige pastel", bleu: "Bleu pastel", vert: "Vert pastel", rose: "Rose pastel" };
+var COOKING_MODES = ["AIR FRY", "ROAST", "MAX CRISP", "BAKE", "REHEAT", "DEHYDRATE"];
 
 function sectionShell(title, bodyHtml) {
   renderNav();
@@ -1448,6 +1466,12 @@ function tileEditorHtml(t) {
   var options = Object.keys(KIND_LABELS).map(function (k) {
     return '<option value="' + k + '"' + (t.kind === k ? " selected" : "") + ">" + KIND_LABELS[k] + "</option>";
   }).join("");
+  var knownMode = COOKING_MODES.indexOf(t.mode) >= 0;
+  var modeOptions = COOKING_MODES.map(function (mode) {
+    return '<option value="' + esc(mode) + '"' + (t.mode === mode ? " selected" : "") + ">" +
+      esc(mode) + "</option>";
+  }).join("") +
+    '<option value="__autre__"' + (knownMode ? "" : " selected") + ">Autre</option>";
   var lines = t.lines.map(function (l) {
     return '<div class="line-row"><span class="grow"><input type="text" class="f-line-label" value="' + esc(l.label) + '" placeholder="Aliment"></span>' +
       '<span class="grow"><input type="text" class="f-line-value" value="' + esc(l.value) + '" placeholder="Durée"></span>' +
@@ -1457,10 +1481,14 @@ function tileEditorHtml(t) {
     '<div class="row"><div><label>Titre de la tuile</label>' +
     '<input type="text" class="f-tile-title" value="' + esc(t.title) + '" placeholder="Tiroir 1"></div>' +
     '<div><label>Couleur</label><select class="f-tile-kind">' + options + "</select></div></div>" +
-    '<div class="row"><div><label>Mode</label>' +
-    '<input type="text" class="f-tile-mode" value="' + esc(t.mode) + '" placeholder="AIR FRY"></div>' +
+    '<div class="row"><div><label>Mode de cuisson</label>' +
+    '<select class="f-tile-mode-select" aria-label="Mode de cuisson">' + modeOptions + "</select></div>" +
     '<div><label>Température (°C)</label>' +
     '<input type="text" inputmode="numeric" class="f-tile-temp" value="' + esc(t.temp) + '" placeholder="200"></div></div>' +
+    '<div class="f-tile-mode-custom-wrap' + (knownMode ? " hidden" : "") + '">' +
+    '<label>Mode personnalisé</label>' +
+    '<input type="text" class="f-tile-mode-custom" value="' + esc(knownMode ? "" : t.mode) +
+    '" placeholder="Ex. : Feu moyen"></div>' +
     "<label>Cuissons</label>" + lines +
     '<div class="toolbar"><button class="small-btn f-line-add" type="button">+ Ajouter une cuisson</button>' +
     '<button class="small-btn danger f-tile-remove" type="button">Retirer cette tuile</button></div>' +
@@ -1475,10 +1503,13 @@ function collectTiles() {
       var value = row.querySelector(".f-line-value").value.trim();
       if (label || value) lines.push({ label: label, value: value });
     });
+    var modeSelect = el.querySelector(".f-tile-mode-select").value;
     tiles.push({
       id: uid(), kind: el.querySelector(".f-tile-kind").value,
       title: el.querySelector(".f-tile-title").value.trim(),
-      mode: el.querySelector(".f-tile-mode").value.trim(),
+      mode: modeSelect === "__autre__"
+        ? el.querySelector(".f-tile-mode-custom").value.trim()
+        : modeSelect,
       temp: el.querySelector(".f-tile-temp").value.trim(),
       lines: lines
     });
@@ -1500,6 +1531,13 @@ function renderEditTiles(section) {
     });
   });
   Array.prototype.forEach.call(app.querySelectorAll(".edit-tile"), function (el, tileIdx) {
+    var modeSelect = el.querySelector(".f-tile-mode-select");
+    var customWrap = el.querySelector(".f-tile-mode-custom-wrap");
+    modeSelect.addEventListener("change", function () {
+      if (modeSelect.value === "__autre__") customWrap.classList.remove("hidden");
+      else customWrap.classList.add("hidden");
+      draftDirty = true;
+    });
     el.querySelector(".f-line-add").addEventListener("click", function () {
       var tiles = collectTiles();
       tiles[tileIdx].lines.push({ label: "", value: "" });
@@ -1529,7 +1567,8 @@ function renderEditTiles(section) {
 }
 
 /* Chronologie : champs distincts moment / titre / instructions (W11) */
-function stepEditorHtml(s) {
+function stepEditorHtml(s, idx, total) {
+  var label = s.title || s.time || ("étape " + (idx + 1));
   return '<div class="edit-step">' +
     '<label>Moment</label><input type="text" class="f-step-time" value="' + esc(s.time) +
     '" placeholder="09 min, 30 à 35 min, ou « Lorsque les champignons sont entièrement cuits »">' +
@@ -1537,10 +1576,13 @@ function stepEditorHtml(s) {
     '" placeholder="Lancer le riz">' +
     '<label>Instructions</label><textarea class="f-step-text" placeholder="Verser l’eau bouillante sur le riz.">' +
     esc(s.text) + "</textarea>" +
-    '<div class="toolbar">' +
-    '<button class="small-btn f-step-up" type="button">↑ Monter</button>' +
-    '<button class="small-btn f-step-down" type="button">↓ Descendre</button>' +
-    '<button class="small-btn danger f-step-remove" type="button">Retirer l’étape</button></div>' +
+    '<div class="step-actions">' +
+    '<button class="icon-btn f-step-up" type="button" aria-label="Monter l’étape ' + esc(label) +
+    '" title="Monter"' + (idx === 0 ? " disabled" : "") + ">↑</button>" +
+    '<button class="icon-btn f-step-down" type="button" aria-label="Descendre l’étape ' + esc(label) +
+    '" title="Descendre"' + (idx >= total - 1 ? " disabled" : "") + ">↓</button>" +
+    '<button class="icon-btn danger f-step-remove" type="button" aria-label="Retirer l’étape ' +
+    esc(label) + '" title="Retirer">×</button></div>' +
     "</div>";
 }
 function collectSteps() {
@@ -1558,7 +1600,9 @@ function renderEditTimeline(section) {
   sectionShell(section.name,
     '<p class="subtitle">Chaque étape a son moment, son titre et ses instructions. ' +
     "Le moment peut être une durée, un intervalle ou une condition.</p>" +
-    '<div id="steps">' + draft.timeline.map(stepEditorHtml).join("") + "</div>" +
+    '<div id="steps">' + draft.timeline.map(function (s, idx) {
+      return stepEditorHtml(s, idx, draft.timeline.length);
+    }).join("") + "</div>" +
     '<div class="toolbar"><button class="btn" id="btn-add-step" type="button">+ Ajouter une étape</button></div>');
   function redraw(steps) {
     draft.timeline = steps;
@@ -1567,7 +1611,12 @@ function renderEditTimeline(section) {
   }
   Array.prototype.forEach.call(app.querySelectorAll(".edit-step"), function (el, idx) {
     el.querySelector(".f-step-remove").addEventListener("click", function () {
-      var steps = collectSteps(); steps.splice(idx, 1); redraw(steps);
+      var steps = collectSteps();
+      var step = steps[idx];
+      if ((step.time || step.title || step.text) &&
+          !window.confirm("Retirer cette étape ? Son contenu sera perdu si tu enregistres ensuite."))
+        return;
+      steps.splice(idx, 1); redraw(steps);
     });
     el.querySelector(".f-step-up").addEventListener("click", function () {
       if (idx === 0) return;
