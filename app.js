@@ -9,7 +9,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 4;
-var APP_VERSION = "V0.3.0 PWA";
+var APP_VERSION = "V0.3.1 PWA";
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -1414,136 +1414,6 @@ function renderEditSection(key) {
       var after = JSON.stringify([draft.title, draft.subtitle, draft.categoryIds,
         draft.servings, draft.totalCost, draft.status, draft.lastTried, draft.nextAdjustments]);
       if (before !== after) draftDirty = true;
-    }
-    return;
-  }
-  if (key === "tiles")
-    return draft.tiles.length ? draft.tiles.map(function (t) { return t.title; }).join(", ") : "Aucune tuile";
-  if (key === "timeline")
-    return draft.timeline.length ? draft.timeline.length + " étape(s)" : "Aucune étape";
-  var list = draft[key];
-  return list.length ? list.length + " ligne(s) — " + list[0] : "Vide";
-}
-
-function renderEditHub(id) {
-  collectCurrentSection = null;
-  var existing = id ? findRecipe(id) : null;
-  if (!draft || (existing && draft.id !== existing.id) || (!existing && !draftIsNew)) {
-    draft = existing ? clone(existing) : {
-      id: uid(data.recipes.map(function (r) { return r.id; })),
-      title: "", subtitle: "", ingredients: [], preparation: [],
-      tiles: [
-        { id: uid(), kind: "beige", title: "Tiroir 1", mode: "AIR FRY", temp: "", lines: [] },
-        { id: uid(), kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "", lines: [] }
-      ],
-      timeline: [], vigilance: [], observations: [],
-      categoryIds: [], favorite: false, servings: null, status: null,
-      lastTried: null, nextAdjustments: "", totalCost: null
-    };
-    draftIsNew = !existing;
-    draftDirty = false;
-  }
-  renderNav();
-  var html = '<button class="back" id="btn-cancel">‹ Annuler</button>' +
-    "<h1>" + (draftIsNew ? "Nouvelle recette" : "Modifier la recette") + "</h1>" + noticeHtml() +
-    '<p class="subtitle">Choisis une rubrique : tes modifications des autres rubriques sont conservées.</p>';
-  SECTIONS.forEach(function (s) {
-    html += '<button class="section-row" data-section="' + s.key + '">' +
-      '<span class="grow"><span class="name">' + s.name + '</span>' +
-      '<span class="summary">' + esc(sectionSummary(s.key)) + "</span></span>" +
-      '<span class="chevron">›</span></button>';
-  });
-  html += '<div class="toolbar">' +
-    '<button class="btn primary" id="btn-save">Enregistrer la recette</button>' +
-    '<button class="btn" id="btn-cancel2">Annuler</button></div>' +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
-  app.innerHTML = html;
-  window.scrollTo(0, 0);
-  Array.prototype.forEach.call(app.querySelectorAll("[data-section]"), function (el) {
-    el.addEventListener("click", function () { renderEditSection(el.getAttribute("data-section")); });
-  });
-  function cancel() {
-    if (draftDirty && !window.confirm("Abandonner les modifications en cours ?")) return;
-    var backId = draftIsNew ? null : draft.id;
-    draft = null; draftIsNew = false; draftDirty = false;
-    if (backId) renderRecipe(backId); else renderHome();
-  }
-  document.getElementById("btn-cancel").addEventListener("click", cancel);
-  document.getElementById("btn-cancel2").addEventListener("click", cancel);
-  document.getElementById("btn-save").addEventListener("click", function () {
-    var result = saveDraft();
-    if (!result.ok && result.error === "titre-manquant") {
-      window.alert("Le titre de la recette est obligatoire (rubrique Informations générales).");
-      renderEditSection("infos");
-      return;
-    }
-    if (!result.ok && result.error === "personnes-invalides") {
-      window.alert("Le nombre de personnes doit être un nombre entier entre 1 et 100, ou rester vide. Ta saisie est conservée.");
-      renderEditSection("infos");
-      return;
-    }
-    if (!result.ok && result.error === "cout-invalide") {
-      window.alert("Le coût total estimé doit être un montant positif (par exemple 9 ou 9,50), ou rester vide. Ta saisie est conservée.");
-      renderEditSection("infos");
-      return;
-    }
-    if (!result.ok && result.error === "date-invalide") {
-      window.alert("La date du dernier essai est invalide. Ta saisie est conservée.");
-      renderEditSection("infos");
-      return;
-    }
-    if (!result.ok && result.error === "tuile-sans-titre") {
-      window.alert("Une tuile de cuisson contient des réglages mais n’a pas de titre. " +
-        "Complète son titre dans la rubrique Réglages de cuisson, ou retire-la explicitement. Rien n’a été supprimé.");
-      renderEditSection("tiles");
-      return;
-    }
-    if (!result.ok && result.error !== "ecriture") {
-      window.alert("Recette non enregistrée : " + result.error);
-      return;
-    }
-    var savedId = result.id;
-    draft = null; draftIsNew = false; draftDirty = false;
-    if (result.ok) renderRecipe(savedId);
-    else { currentTab = "reglages"; renderSettings(); }
-  });
-}
-
-function listToText(list) { return list.join("\n"); }
-function textToList(text) {
-  return text.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
-}
-var KIND_LABELS = { beige: "Beige pastel (tiroir 1)", bleu: "Bleu pastel (tiroir 2)", vert: "Vert pastel (poêle)", rose: "Rose pastel" };
-
-function sectionShell(title, bodyHtml) {
-  renderNav();
-  app.innerHTML = '<button class="back" id="btn-hub">‹ Rubriques</button>' +
-    "<h1>" + esc(title) + "</h1>" + bodyHtml +
-    '<div class="toolbar"><button class="btn primary" id="btn-done">Valider la rubrique</button></div>' +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
-  window.scrollTo(0, 0);
-}
-
-function renderEditSection(key) {
-  var section = SECTIONS.filter(function (s) { return s.key === key; })[0];
-  if (key === "infos") {
-    sectionShell(section.name,
-      '<label>Titre</label><input type="text" id="f-title" value="' + esc(draft.title) + '" placeholder="Nom de la recette">' +
-      '<label>Sous-titre (facultatif)</label><input type="text" id="f-subtitle" value="' + esc(draft.subtitle) + '">' +
-      '<label>Catégorie (facultatif)</label><select id="f-category">' +
-      '<option value="">Sans catégorie</option>' +
-      data.categories.map(function (c) {
-        return '<option value="' + esc(c.id) + '"' + (draft.categoryId === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>";
-      }).join("") + "</select>");
-    document.getElementById("btn-hub").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
-    document.getElementById("btn-done").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
-    collectCurrentSection = collectInfos;
-    function collectInfos() {
-      var t = document.getElementById("f-title").value;
-      var st = document.getElementById("f-subtitle").value;
-      var cat = document.getElementById("f-category").value || null;
-      if (t !== draft.title || st !== draft.subtitle || cat !== draft.categoryId) draftDirty = true;
-      draft.title = t; draft.subtitle = st; draft.categoryId = cat;
     }
     return;
   }
