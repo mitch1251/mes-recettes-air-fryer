@@ -1,15 +1,15 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.1.3 PWA (candidate, lot 1)
-   Consolidation mission 3 : W12-01 à W12-04 et précisions R01 à R03.
-   Aucune nouvelle fonctionnalité.
+/* MES RECETTES AIR FRYER — V0.3.0 PWA (candidate, lot 2B simplifié)
+   Catégories multiples, personnes, statut, suivi et prix de revient simplifié.
+   Groupes d'ingrédients par ligne d'en-tête « ## Nom » dans le texte existant.
    Sécurité des données : jamais d'écrasement silencieux, validation stricte,
-   sauvegarde de sécurité avant restauration. */
+   sauvegarde de sécurité avant migration et avant restauration. */
 
 var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
-var FORMAT_VERSION = 3;
-var APP_VERSION = "V0.2.2 PWA";
+var FORMAT_VERSION = 4;
+var APP_VERSION = "V0.3.0 PWA";
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -84,8 +84,13 @@ var SEED = {
         "Durée totale indicative, hors marinade et préparation."
       ],
       observations: [],
-      categoryId: null,
-      favorite: false
+      categoryIds: [],
+      favorite: false,
+      servings: null,
+      status: null,
+      lastTried: null,
+      nextAdjustments: "",
+      totalCost: null
     }
   ]
 };
@@ -113,6 +118,37 @@ function esc(s) {
    fait refuser le fichier entier, avec un message précis.
    Les quantités libres (« au feeling ») restent de simples textes. */
 var TILE_KINDS = ["beige", "bleu", "vert", "rose"];
+var STATUS_LABELS = { "a-tester": "À tester", "testee": "Testée", "validee": "Validée" };
+function isValidDateString(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  var d = new Date(v + "T12:00:00Z");
+  return !isNaN(d) && d.toISOString().slice(0, 10) === v;
+}
+function parseServingsInput(v) {
+  if (v === null || v === undefined || String(v).trim() === "") return { ok: true, value: null };
+  var n = Number(String(v).trim().replace(",", "."));
+  if (!Number.isInteger(n) || n < 1 || n > 100) return { ok: false };
+  return { ok: true, value: n };
+}
+function parseCostInput(v) {
+  if (v === null || v === undefined || String(v).trim() === "") return { ok: true, value: null };
+  var n = Number(String(v).trim().replace(/\s/g, "").replace(",", ".").replace(/€$/, ""));
+  if (!isFinite(n) || n < 0 || n > 100000) return { ok: false };
+  return { ok: true, value: Math.round(n * 100) / 100 };
+}
+function pricePerPerson(r) {
+  if (!r || r.servings === null || r.servings === undefined ||
+      r.totalCost === null || r.totalCost === undefined) return null;
+  return r.totalCost / r.servings;
+}
+function formatEuro(n) {
+  return n.toFixed(2).replace(".", ",") + " €";
+}
+function ingredientGroupName(line) {
+  var m = String(line || "").trim().match(/^##\s*(.+)$/) ||
+          String(line || "").trim().match(/^\[(.+)\]$/);
+  return m ? m[1].trim() : null;
+}
 function isStringArray(v) {
   return Array.isArray(v) && v.every(function (x) { return typeof x === "string"; });
 }
@@ -127,20 +163,20 @@ function validateData(data) {
   }
   if (data.format !== FORMAT)
     return fail("Ce fichier n’est pas une sauvegarde MES RECETTES AIR FRYER.");
-  if (data.version !== 1 && data.version !== 2 && data.version !== 3)
+  if (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4)
     return fail("Version de format incompatible : " + JSON.stringify(data.version) +
-      " (versions acceptées : 1, 2 et 3).");
+      " (versions acceptées : 1, 2, 3 et 4).");
   if (data.exportedAt !== undefined && typeof data.exportedAt !== "string")
     return fail("Le champ exportedAt doit être un texte.");
   if (!Array.isArray(data.recipes))
     return fail("La liste des recettes est absente ou invalide.");
   /* W20-04 : refuser les structures hybrides — catégories et corbeille
      n’existent qu’au format 3 ; les ignorer serait une perte silencieuse. */
-  if (data.version !== 3 && (data.categories !== undefined || data.trash !== undefined))
+  if (data.version < 3 && (data.categories !== undefined || data.trash !== undefined))
     return fail("Structure hybride refusée : ce fichier est déclaré au format " + data.version +
-      " mais contient des catégories ou une corbeille, qui n’existent qu’au format 3. Rien n’a été modifié.");
+      " mais contient des catégories ou une corbeille, qui n’existent qu’à partir du format 3. Rien n’a été modifié.");
   var categoryIds = [];
-  if (data.version === 3) {
+  if (data.version >= 3) {
     if (!Array.isArray(data.categories))
       return fail("La liste des catégories est absente ou invalide.");
     var categoryNames = [];
@@ -167,10 +203,12 @@ function validateData(data) {
     ? ["id", "title", "subtitle", "preparation", "tiles", "timeline", "vigilance"]
     : data.version === 2
       ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations"]
-      : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryId", "favorite"];
+      : data.version === 3
+        ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryId", "favorite"]
+        : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost"];
   var seenIds = [];
   var allRecipes = data.recipes.slice();
-  if (data.version === 3) {
+  if (data.version >= 3) {
     for (var tr = 0; tr < data.trash.length; tr++) {
       var entry = data.trash[tr];
       if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
@@ -205,6 +243,27 @@ function validateData(data) {
         return fail(where + " invalide : catégorie inconnue.");
       if (typeof rec.favorite !== "boolean")
         return fail(where + " invalide : le statut favori doit être vrai ou faux.");
+    }
+    if (data.version === 4) {
+      if (!Array.isArray(rec.categoryIds) ||
+          rec.categoryIds.some(function (id) { return categoryIds.indexOf(id) < 0; }) ||
+          new Set(rec.categoryIds).size !== rec.categoryIds.length)
+        return fail(where + " invalide : catégories inconnues ou en double.");
+      if (typeof rec.favorite !== "boolean")
+        return fail(where + " invalide : le statut favori doit être vrai ou faux.");
+      if (rec.servings !== null &&
+          (!Number.isInteger(rec.servings) || rec.servings < 1 || rec.servings > 100))
+        return fail(where + " invalide : le nombre de personnes doit être un entier entre 1 et 100, ou vide.");
+      if (rec.status !== null && ["a-tester", "testee", "validee"].indexOf(rec.status) < 0)
+        return fail(where + " invalide : statut inconnu.");
+      if (rec.lastTried !== null && !isValidDateString(rec.lastTried))
+        return fail(where + " invalide : la date du dernier essai doit être une date valide.");
+      if (typeof rec.nextAdjustments !== "string")
+        return fail(where + " invalide : les ajustements doivent être un texte.");
+      if (rec.totalCost !== null &&
+          (typeof rec.totalCost !== "number" || !isFinite(rec.totalCost) ||
+           rec.totalCost < 0 || rec.totalCost > 100000))
+        return fail(where + " invalide : le coût total doit être un montant positif ou vide.");
     }
     var lists = data.version === 1
       ? ["preparation", "vigilance"]
@@ -265,36 +324,51 @@ function validateData(data) {
   return { ok: true };
 }
 
-/* Migration sans perte vers le format 3 (lot 2A) :
-   - format 1 (V0.1.1) : ingrédients et observations démarrent vides ;
-   - formats 1 et 2 (V0.1.1 à V0.1.3) : catégories initiales proposées,
-     aucune catégorie ni favori attribués aux recettes existantes,
-     corbeille vide, identifiants et contenus intégralement préservés. */
+/* Migration sans perte vers le format 4 (lot 2B simplifié) :
+   - format 1 : ingrédients et observations démarrent vides ;
+   - formats 1 et 2 : catégories initiales proposées, aucune catégorie,
+     aucun favori ni aucune nouvelle information attribués ;
+   - format 3 : categoryId devient categoryIds (liste, vide si null),
+     favoris, catégories et corbeille intégralement préservés ;
+   - nouvelles informations facultatives : null / texte vide, jamais inventées. */
+function migrateRecipeTo4(r, version) {
+  var copy;
+  if (version === 1) {
+    copy = {
+      id: r.id, title: r.title, subtitle: r.subtitle || "",
+      ingredients: [], preparation: r.preparation, tiles: r.tiles,
+      timeline: r.timeline.map(function (s) {
+        return { time: s.time, title: s.title || "", text: s.text };
+      }),
+      vigilance: r.vigilance, observations: []
+    };
+  } else {
+    copy = clone(r);
+  }
+  copy.categoryIds = version === 3
+    ? (r.categoryId ? [r.categoryId] : [])
+    : [];
+  delete copy.categoryId;
+  copy.favorite = version === 3 ? r.favorite : false;
+  copy.servings = null;
+  copy.status = null;
+  copy.lastTried = null;
+  copy.nextAdjustments = "";
+  copy.totalCost = null;
+  return copy;
+}
 function migrateData(data) {
   if (data.version === FORMAT_VERSION) return data;
-  var recipes = data.recipes.map(function (r) {
-    if (data.version === 1) {
-      return {
-        id: r.id, title: r.title, subtitle: r.subtitle || "",
-        ingredients: [], preparation: r.preparation, tiles: r.tiles,
-        timeline: r.timeline.map(function (s) {
-          return { time: s.time, title: s.title || "", text: s.text };
-        }),
-        vigilance: r.vigilance, observations: [],
-        categoryId: null, favorite: false
-      };
-    }
-    var copy = clone(r);
-    copy.categoryId = null;
-    copy.favorite = false;
-    return copy;
-  });
   return {
     format: FORMAT,
     version: FORMAT_VERSION,
-    categories: defaultCategories(),
-    trash: [],
-    recipes: recipes
+    categories: data.version >= 3 ? clone(data.categories) : defaultCategories(),
+    trash: data.version >= 3
+      ? data.trash.map(function (e) {
+          return { recipe: migrateRecipeTo4(e.recipe, data.version), deletedAt: e.deletedAt };
+        })
+      : [],
+    recipes: data.recipes.map(function (r) { return migrateRecipeTo4(r, data.version); })
   };
 }
 
@@ -414,6 +488,7 @@ var swStatus = { state: "inconnu", detail: "Vérification en cours…" };
 var searchQuery = "";
 var filterFavorites = false;
 var filterCategoryId = "";
+var filterStatus = "";
 function normalizeText(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -423,13 +498,19 @@ function categoryName(id) {
     if (data.categories[i].id === id) return data.categories[i].name;
   return "";
 }
+function recipeCategoryNames(r) {
+  return (r.categoryIds || []).map(categoryName).filter(Boolean);
+}
 function visibleRecipes() {
   var q = normalizeText(searchQuery.trim());
   return data.recipes.filter(function (r) {
     if (filterFavorites && !r.favorite) return false;
-    if (filterCategoryId && r.categoryId !== filterCategoryId) return false;
+    if (filterCategoryId && (r.categoryIds || []).indexOf(filterCategoryId) < 0) return false;
+    if (filterStatus === "sans-statut" && r.status) return false;
+    if (filterStatus && filterStatus !== "sans-statut" && r.status !== filterStatus) return false;
     if (!q) return true;
-    var haystack = normalizeText(r.title + " " + categoryName(r.categoryId) + " " + r.ingredients.join(" "));
+    var haystack = normalizeText(r.title + " " + recipeCategoryNames(r).join(" ") + " " +
+      (STATUS_LABELS[r.status] || "") + " " + r.ingredients.join(" "));
     return haystack.indexOf(q) >= 0;
   });
 }
@@ -441,8 +522,22 @@ function saveDraft() {
     return !t.title.trim() && (t.mode.trim() || t.temp.trim() || t.lines.length);
   });
   if (untitled.length) return { ok: false, error: "tuile-sans-titre" };
+  var servings = parseServingsInput(draft.servings);
+  if (!servings.ok) return { ok: false, error: "personnes-invalides" };
+  var cost = parseCostInput(draft.totalCost);
+  if (!cost.ok) return { ok: false, error: "cout-invalide" };
+  if (draft.lastTried && !isValidDateString(draft.lastTried))
+    return { ok: false, error: "date-invalide" };
   var candidate = clone(data);
   var cleanDraft = clone(draft);
+  cleanDraft.servings = servings.value;
+  cleanDraft.totalCost = cost.value;
+  cleanDraft.lastTried = cleanDraft.lastTried || null;
+  cleanDraft.status = cleanDraft.status || null;
+  cleanDraft.nextAdjustments = cleanDraft.nextAdjustments || "";
+  cleanDraft.categoryIds = (cleanDraft.categoryIds || []).filter(function (id, i, arr) {
+    return arr.indexOf(id) === i;
+  });
   cleanDraft.tiles = cleanDraft.tiles.filter(function (t) { return t.title.trim(); });
   var found = false;
   candidate.recipes = candidate.recipes.map(function (x) {
@@ -450,7 +545,7 @@ function saveDraft() {
     return x;
   });
   if (!found) candidate.recipes.push(cleanDraft);
-  /* W20-01 : valider le carnet complet au format 3, catégories et corbeille
+  /* W20-01 : valider le carnet complet au format 4, catégories et corbeille
      comprises, avant toute écriture. */
   var check = validateData(candidate);
   if (!check.ok) return { ok: false, error: check.error };
@@ -510,8 +605,12 @@ function renameCategory(id, name) {
 }
 function removeCategory(id) {
   data.categories = data.categories.filter(function (c) { return c.id !== id; });
-  data.recipes.forEach(function (r) { if (r.categoryId === id) r.categoryId = null; });
-  data.trash.forEach(function (e) { if (e.recipe.categoryId === id) e.recipe.categoryId = null; });
+  data.recipes.forEach(function (r) {
+    r.categoryIds = (r.categoryIds || []).filter(function (x) { return x !== id; });
+  });
+  data.trash.forEach(function (e) {
+    e.recipe.categoryIds = (e.recipe.categoryIds || []).filter(function (x) { return x !== id; });
+  });
   if (filterCategoryId === id) filterCategoryId = "";
   return persistOrWarn("Catégorie retirée, recettes conservées.");
 }
@@ -668,7 +767,13 @@ function renderHome() {
     data.categories.map(function (c) {
       return '<option value="' + esc(c.id) + '"' + (filterCategoryId === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>";
     }).join("") + "</select>" +
-    ((searchQuery || filterFavorites || filterCategoryId)
+    '<select id="filter-status" aria-label="Statut">' +
+    '<option value="">Tous les statuts</option>' +
+    Object.keys(STATUS_LABELS).map(function (k) {
+      return '<option value="' + k + '"' + (filterStatus === k ? " selected" : "") + ">" + STATUS_LABELS[k] + "</option>";
+    }).join("") +
+    '<option value="sans-statut"' + (filterStatus === "sans-statut" ? " selected" : "") + '>Sans statut</option></select>' +
+    ((searchQuery || filterFavorites || filterCategoryId || filterStatus)
       ? '<button class="btn" id="filter-reset">Réinitialiser</button>' : "") +
     "</div>";
   var list = visibleRecipes();
@@ -681,8 +786,11 @@ function renderHome() {
       '<button class="heart" data-heart="' + esc(r.id) + '" aria-label="Favori">' + (r.favorite ? "♥" : "♡") + "</button>" +
       '<div class="title">' + esc(r.title) + "</div>";
     if (r.subtitle) html += '<div class="meta">' + esc(r.subtitle) + "</div>";
-    if (r.categoryId) html += '<div class="meta">' + esc(categoryName(r.categoryId)) + "</div>";
+    if (recipeCategoryNames(r).length)
+      html += '<div class="meta">' + esc(recipeCategoryNames(r).join(" · ")) + "</div>";
     html += '<div class="chips">';
+    if (r.status) html += '<span class="chip vert">' + esc(STATUS_LABELS[r.status]) + "</span>";
+    if (r.servings) html += '<span class="chip beige">' + r.servings + " personne(s)</span>";
     r.tiles.forEach(function (t) {
       html += '<span class="chip ' + esc(t.kind) + '">' + esc(t.title) +
         (t.temp ? " · " + esc(t.temp) + " °C" : "") + "</span>";
@@ -707,9 +815,12 @@ function renderHome() {
   document.getElementById("filter-category").addEventListener("change", function (e) {
     filterCategoryId = e.target.value; renderHome();
   });
+  document.getElementById("filter-status").addEventListener("change", function (e) {
+    filterStatus = e.target.value; renderHome();
+  });
   var reset = document.getElementById("filter-reset");
   if (reset) reset.addEventListener("click", function () {
-    searchQuery = ""; filterFavorites = false; filterCategoryId = ""; renderHome();
+    searchQuery = ""; filterFavorites = false; filterCategoryId = ""; filterStatus = ""; renderHome();
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-open]"), function (el) {
     el.addEventListener("click", function () { renderRecipe(el.getAttribute("data-open")); });
@@ -725,6 +836,23 @@ function renderHome() {
 }
 
 /* ---------- Fiche recette ---------- */
+function ingredientsSection(items) {
+  if (!items.length) return "";
+  var html = "<h2>Ingrédients</h2>" + '<div class="card">';
+  var inList = false;
+  items.forEach(function (line) {
+    var group = ingredientGroupName(line);
+    if (group) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += '<h3 class="ingredient-group">' + esc(group) + "</h3>";
+    } else {
+      if (!inList) { html += '<ul class="plain">'; inList = true; }
+      html += "<li>" + esc(line) + "</li>";
+    }
+  });
+  if (inList) html += "</ul>";
+  return html + "</div>";
+}
 function listSection(title, items) {
   if (!items.length) return "";
   var html = "<h2>" + title + '</h2><div class="card"><ul class="plain">';
@@ -739,8 +867,24 @@ function renderRecipe(id) {
   var html = '<button class="back" id="btn-back">‹ Recettes</button>' + noticeHtml() +
     "<h1>" + esc(r.title) + "</h1>";
   if (r.subtitle) html += '<p class="subtitle">' + esc(r.subtitle) + "</p>";
-  if (r.categoryId) html += '<p class="subtitle">' + esc(categoryName(r.categoryId)) + "</p>";
-  html += listSection("Ingrédients", r.ingredients);
+  if (recipeCategoryNames(r).length || r.status) {
+    html += '<div class="chips">';
+    recipeCategoryNames(r).forEach(function (name) {
+      html += '<span class="chip beige">' + esc(name) + "</span>";
+    });
+    if (r.status) html += '<span class="chip vert">' + esc(STATUS_LABELS[r.status]) + "</span>";
+    html += "</div>";
+  }
+  var perPerson = pricePerPerson(r);
+  if (r.servings || perPerson !== null) {
+    html += '<section class="tile vert"><div class="tile-title">Personnes et prix de revient</div>';
+    if (r.servings) html += '<div class="mode">Pour ' + r.servings + " personne(s)</div>";
+    if (perPerson !== null)
+      html += '<div class="mode">Coût total estimé : ' + formatEuro(r.totalCost) +
+        " · soit " + formatEuro(perPerson) + " par personne</div>";
+    html += "</section>";
+  }
+  html += ingredientsSection(r.ingredients);
   html += listSection("Préparation", r.preparation);
 
   if (r.tiles.length) {
@@ -776,6 +920,16 @@ function renderRecipe(id) {
 
   html += listSection("Points de vigilance", r.vigilance);
   html += listSection("Observations", r.observations);
+  if (r.lastTried || r.nextAdjustments) {
+    html += "<h2>Suivi personnel</h2>" + '<div class="card">';
+    if (r.lastTried)
+      html += '<div class="kv"><span>Dernier essai</span><span class="v">' +
+        esc(r.lastTried.split("-").reverse().join("/")) + "</span></div>";
+    if (r.nextAdjustments)
+      html += '<div class="kv"><span>Ajustements pour la prochaine fois</span><span class="v">' +
+        esc(r.nextAdjustments) + "</span></div>";
+    html += "</div>";
+  }
   html += '<div class="toolbar">' +
     '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
     '<button class="btn" id="btn-duplicate">Dupliquer</button>' +
@@ -852,15 +1006,15 @@ function renderSettings() {
     "<h2>Catégories</h2>" +
     '<div class="card">' +
     data.categories.map(function (c) {
-      var count = data.recipes.filter(function (r) { return r.categoryId === c.id; }).length +
-        data.trash.filter(function (e) { return e.recipe.categoryId === c.id; }).length;
+      var count = data.recipes.filter(function (r) { return (r.categoryIds || []).indexOf(c.id) >= 0; }).length +
+        data.trash.filter(function (e) { return (e.recipe.categoryIds || []).indexOf(c.id) >= 0; }).length;
       return '<div class="kv"><span>' + esc(c.name) + " (" + count + ' recette(s))</span>' +
         '<span><button class="small-btn" data-cat-rename="' + esc(c.id) + '">Renommer</button> ' +
         '<button class="small-btn danger" data-cat-remove="' + esc(c.id) + '">Retirer</button></span></div>';
     }).join("") +
     '<div class="line-row"><span class="grow"><input type="text" id="new-category" placeholder="Nouvelle catégorie"></span>' +
     '<button class="small-btn" id="btn-cat-add">Créer</button></div>' +
-    '<p class="hint">Retirer une catégorie ne supprime aucune recette : elles deviennent « Sans catégorie ».</p>' +
+    '<p class="hint">Retirer une catégorie ne supprime aucune recette ni ses autres catégories.</p>' +
     "</div>" +
     "<h2>Corbeille</h2>" +
     '<div class="card">' +
@@ -925,13 +1079,9 @@ function renderSettings() {
     btn.addEventListener("click", function () {
       var id = btn.getAttribute("data-cat-remove");
       var cat = data.categories.filter(function (c) { return c.id === id; })[0];
-      if (!window.confirm("Retirer la catégorie « " + cat.name + " » ? Les recettes associées deviendront « Sans catégorie », aucune ne sera supprimée."))
+      if (!window.confirm("Retirer la catégorie « " + cat.name + " » ? Elle sera retirée des recettes associées, sans supprimer aucune recette ni leurs autres catégories."))
         return;
-      data.categories = data.categories.filter(function (c) { return c.id !== id; });
-      data.recipes.forEach(function (r) { if (r.categoryId === id) r.categoryId = null; });
-      data.trash.forEach(function (e) { if (e.recipe.categoryId === id) e.recipe.categoryId = null; });
-      if (filterCategoryId === id) filterCategoryId = "";
-      persistOrWarn("Catégorie retirée, recettes conservées.");
+      removeCategory(id);
       renderSettings();
     });
   });
@@ -996,9 +1146,10 @@ function downloadText(text, filename) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
 }
 function exportJson(source, baseName) {
+  var migrated = migrateData(clone(source));
   var payload = JSON.stringify(
     { format: FORMAT, version: FORMAT_VERSION, exportedAt: new Date().toISOString(),
-      categories: source.categories, trash: source.trash, recipes: source.recipes },
+      categories: migrated.categories, trash: migrated.trash, recipes: migrated.recipes },
     null, 2
   );
   downloadText(payload, baseName + "-" + new Date().toISOString().slice(0, 10) + ".json");
@@ -1113,7 +1264,8 @@ function renderEditHub(id) {
         { id: uid(), kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "", lines: [] }
       ],
       timeline: [], vigilance: [], observations: [],
-      categoryId: null, favorite: false
+      categoryIds: [], favorite: false, servings: null, status: null,
+      lastTried: null, nextAdjustments: "", totalCost: null
     };
     draftIsNew = !existing;
     draftDirty = false;
@@ -1149,6 +1301,194 @@ function renderEditHub(id) {
     var result = saveDraft();
     if (!result.ok && result.error === "titre-manquant") {
       window.alert("Le titre de la recette est obligatoire (rubrique Informations générales).");
+      renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && result.error === "personnes-invalides") {
+      window.alert("Le nombre de personnes doit être un nombre entier entre 1 et 100, ou rester vide. Ta saisie est conservée.");
+      renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && result.error === "cout-invalide") {
+      window.alert("Le coût total estimé doit être un montant positif (par exemple 9 ou 9,50), ou rester vide. Ta saisie est conservée.");
+      renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && result.error === "date-invalide") {
+      window.alert("La date du dernier essai est invalide. Ta saisie est conservée.");
+      renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && result.error === "tuile-sans-titre") {
+      window.alert("Une tuile de cuisson contient des réglages mais n’a pas de titre. " +
+        "Complète son titre dans la rubrique Réglages de cuisson, ou retire-la explicitement. Rien n’a été supprimé.");
+      renderEditSection("tiles");
+      return;
+    }
+    if (!result.ok && result.error !== "ecriture") {
+      window.alert("Recette non enregistrée : " + result.error);
+      return;
+    }
+    var savedId = result.id;
+    draft = null; draftIsNew = false; draftDirty = false;
+    if (result.ok) renderRecipe(savedId);
+    else { currentTab = "reglages"; renderSettings(); }
+  });
+}
+
+function listToText(list) { return list.join("\n"); }
+function textToList(text) {
+  return text.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
+}
+var KIND_LABELS = { beige: "Beige pastel (tiroir 1)", bleu: "Bleu pastel (tiroir 2)", vert: "Vert pastel (poêle)", rose: "Rose pastel" };
+
+function sectionShell(title, bodyHtml) {
+  renderNav();
+  app.innerHTML = '<button class="back" id="btn-hub">‹ Rubriques</button>' +
+    "<h1>" + esc(title) + "</h1>" + bodyHtml +
+    '<div class="toolbar"><button class="btn primary" id="btn-done">Valider la rubrique</button></div>' +
+    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  window.scrollTo(0, 0);
+}
+
+function renderEditSection(key) {
+  var section = SECTIONS.filter(function (s) { return s.key === key; })[0];
+  if (key === "infos") {
+    var categoryChips = data.categories.map(function (c) {
+      var selected = (draft.categoryIds || []).indexOf(c.id) >= 0;
+      return '<button type="button" class="cat-chip' + (selected ? " selected" : "") +
+        '" data-cat-toggle="' + esc(c.id) + '" aria-pressed="' + selected + '">' +
+        esc(c.name) + (selected ? ' <span aria-hidden="true">×</span>' : "") + "</button>";
+    }).join("");
+    sectionShell(section.name,
+      '<label>Titre</label><input type="text" id="f-title" value="' + esc(draft.title) + '" placeholder="Nom de la recette">' +
+      '<label>Sous-titre (facultatif)</label><input type="text" id="f-subtitle" value="' + esc(draft.subtitle) + '">' +
+      '<label>Catégories (facultatif, plusieurs possibles)</label>' +
+      '<div class="cat-chips">' + categoryChips + "</div>" +
+      '<div class="hint">Touche une catégorie pour l’ajouter ; touche son pavé avec la croix pour la retirer. Retirer une catégorie ne supprime ni la recette ni ses autres catégories.</div>' +
+      '<div class="row"><div><label>Nombre de personnes (facultatif)</label>' +
+      '<input type="text" inputmode="numeric" id="f-servings" value="' +
+        esc(draft.servings === null || draft.servings === undefined ? "" : draft.servings) +
+        '" placeholder="2"></div>' +
+      '<div><label>Coût total estimé € (facultatif)</label>' +
+      '<input type="text" inputmode="decimal" id="f-total-cost" value="' +
+        esc(draft.totalCost === null || draft.totalCost === undefined ? "" :
+          String(draft.totalCost).replace(".", ",")) +
+        '" placeholder="9,00"></div></div>' +
+      '<div class="hint">Le prix par personne est calculé automatiquement si les deux champs sont renseignés. Aucun recalcul des quantités.</div>' +
+      '<label>Statut (facultatif)</label><select id="f-status">' +
+      '<option value="">Sans statut</option>' +
+      Object.keys(STATUS_LABELS).map(function (k) {
+        return '<option value="' + k + '"' + (draft.status === k ? " selected" : "") + ">" +
+          STATUS_LABELS[k] + "</option>";
+      }).join("") + "</select>" +
+      '<label>Date du dernier essai (facultatif)</label>' +
+      '<input type="date" id="f-last-tried" value="' + esc(draft.lastTried || "") + '">' +
+      '<label>Ajustements pour la prochaine fois (facultatif)</label>' +
+      '<textarea id="f-next-adjustments" placeholder="Ex. : 2 minutes de moins, plus de paprika…">' +
+        esc(draft.nextAdjustments || "") + "</textarea>");
+    document.getElementById("btn-hub").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
+    document.getElementById("btn-done").addEventListener("click", function () { collectInfos(); renderEditHub(draft.id); });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-cat-toggle]"), function (btn) {
+      btn.addEventListener("click", function () {
+        collectInfos();
+        var id = btn.getAttribute("data-cat-toggle");
+        var idx = draft.categoryIds.indexOf(id);
+        if (idx >= 0) draft.categoryIds.splice(idx, 1);
+        else draft.categoryIds.push(id);
+        draftDirty = true;
+        renderEditSection("infos");
+      });
+    });
+    collectCurrentSection = collectInfos;
+    function collectInfos() {
+      var before = JSON.stringify([draft.title, draft.subtitle, draft.categoryIds,
+        draft.servings, draft.totalCost, draft.status, draft.lastTried, draft.nextAdjustments]);
+      draft.title = document.getElementById("f-title").value;
+      draft.subtitle = document.getElementById("f-subtitle").value;
+      draft.servings = document.getElementById("f-servings").value.trim();
+      draft.totalCost = document.getElementById("f-total-cost").value.trim();
+      draft.status = document.getElementById("f-status").value || null;
+      draft.lastTried = document.getElementById("f-last-tried").value || null;
+      draft.nextAdjustments = document.getElementById("f-next-adjustments").value.trim();
+      var after = JSON.stringify([draft.title, draft.subtitle, draft.categoryIds,
+        draft.servings, draft.totalCost, draft.status, draft.lastTried, draft.nextAdjustments]);
+      if (before !== after) draftDirty = true;
+    }
+    return;
+  }
+  if (key === "tiles")
+    return draft.tiles.length ? draft.tiles.map(function (t) { return t.title; }).join(", ") : "Aucune tuile";
+  if (key === "timeline")
+    return draft.timeline.length ? draft.timeline.length + " étape(s)" : "Aucune étape";
+  var list = draft[key];
+  return list.length ? list.length + " ligne(s) — " + list[0] : "Vide";
+}
+
+function renderEditHub(id) {
+  collectCurrentSection = null;
+  var existing = id ? findRecipe(id) : null;
+  if (!draft || (existing && draft.id !== existing.id) || (!existing && !draftIsNew)) {
+    draft = existing ? clone(existing) : {
+      id: uid(data.recipes.map(function (r) { return r.id; })),
+      title: "", subtitle: "", ingredients: [], preparation: [],
+      tiles: [
+        { id: uid(), kind: "beige", title: "Tiroir 1", mode: "AIR FRY", temp: "", lines: [] },
+        { id: uid(), kind: "bleu", title: "Tiroir 2", mode: "AIR FRY", temp: "", lines: [] }
+      ],
+      timeline: [], vigilance: [], observations: [],
+      categoryIds: [], favorite: false, servings: null, status: null,
+      lastTried: null, nextAdjustments: "", totalCost: null
+    };
+    draftIsNew = !existing;
+    draftDirty = false;
+  }
+  renderNav();
+  var html = '<button class="back" id="btn-cancel">‹ Annuler</button>' +
+    "<h1>" + (draftIsNew ? "Nouvelle recette" : "Modifier la recette") + "</h1>" + noticeHtml() +
+    '<p class="subtitle">Choisis une rubrique : tes modifications des autres rubriques sont conservées.</p>';
+  SECTIONS.forEach(function (s) {
+    html += '<button class="section-row" data-section="' + s.key + '">' +
+      '<span class="grow"><span class="name">' + s.name + '</span>' +
+      '<span class="summary">' + esc(sectionSummary(s.key)) + "</span></span>" +
+      '<span class="chevron">›</span></button>';
+  });
+  html += '<div class="toolbar">' +
+    '<button class="btn primary" id="btn-save">Enregistrer la recette</button>' +
+    '<button class="btn" id="btn-cancel2">Annuler</button></div>' +
+    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  app.innerHTML = html;
+  window.scrollTo(0, 0);
+  Array.prototype.forEach.call(app.querySelectorAll("[data-section]"), function (el) {
+    el.addEventListener("click", function () { renderEditSection(el.getAttribute("data-section")); });
+  });
+  function cancel() {
+    if (draftDirty && !window.confirm("Abandonner les modifications en cours ?")) return;
+    var backId = draftIsNew ? null : draft.id;
+    draft = null; draftIsNew = false; draftDirty = false;
+    if (backId) renderRecipe(backId); else renderHome();
+  }
+  document.getElementById("btn-cancel").addEventListener("click", cancel);
+  document.getElementById("btn-cancel2").addEventListener("click", cancel);
+  document.getElementById("btn-save").addEventListener("click", function () {
+    var result = saveDraft();
+    if (!result.ok && result.error === "titre-manquant") {
+      window.alert("Le titre de la recette est obligatoire (rubrique Informations générales).");
+      renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && result.error === "personnes-invalides") {
+      window.alert("Le nombre de personnes doit être un nombre entier entre 1 et 100, ou rester vide. Ta saisie est conservée.");
+      renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && result.error === "cout-invalide") {
+      window.alert("Le coût total estimé doit être un montant positif (par exemple 9 ou 9,50), ou rester vide. Ta saisie est conservée.");
+      renderEditSection("infos");
+      return;
+    }
+    if (!result.ok && result.error === "date-invalide") {
+      window.alert("La date du dernier essai est invalide. Ta saisie est conservée.");
       renderEditSection("infos");
       return;
     }
@@ -1220,7 +1560,9 @@ function renderEditSection(key) {
     '<label>Une ligne par élément</label>' +
     '<textarea id="f-list" style="min-height:220px" placeholder="' + esc(placeholders[key] || "") + '">' +
     esc(listToText(draft[key])) + "</textarea>" +
-    '<div class="hint">Les quantités libres sont conservées telles quelles, par exemple « au feeling ».</div>');
+    (key === "ingredients"
+      ? '<div class="hint">Groupes facultatifs : écris une ligne « ## Marinade », « ## Riz » ou « ## Légumes » avant les ingrédients concernés ; elle s’affichera en sous-titre. Les quantités libres sont conservées telles quelles.</div>'
+      : '<div class="hint">Les quantités libres sont conservées telles quelles, par exemple « au feeling ».</div>'));
   collectCurrentSection = collectList;
   function collectList() {
     var list = textToList(document.getElementById("f-list").value);
