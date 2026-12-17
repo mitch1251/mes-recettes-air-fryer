@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.5.1 PWA (candidate, correctif ciblé W50-01)
+# MES RECETTES AIR FRYER — V0.6.0 PWA (candidate, import individuel JSON)
 
 Mon carnet personnel de recettes.
 
@@ -7,20 +7,30 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Correctif ciblé W50-01 sur la V0.5.0 publiée : le contrôle élémentaire des
-températures et durées numériques s’exécute aussi à la validation de la
-rubrique « Réglages de cuisson », qui acceptait par exemple 500 °C sans
-avertissement. Aucune fonctionnalité nouvelle, format de données 5 inchangé.
+Nouveauté V0.6.0, objectif unique : **importer une recette individuelle au
+format JSON** (bouton « Importer une recette » sous « Nouvelle recette »,
+sélection depuis Fichiers ou iCloud, prévisualisation simple, confirmation,
+puis ouverture de la recette importée avec le statut « À tester »). Toutes les
+informations gérées sont prises en charge ; catégories associées par intitulé
+exact sans création automatique, doublons potentiels signalés sans écrasement,
+nouvel identifiant unique, fichiers invalides refusés sans modifier le carnet.
+L’import individuel est strictement distinct de la restauration complète du
+carnet, et chaque fonction refuse le fichier de l’autre en orientant vers la
+bonne. Format de données 5 inchangé, fonctionnement hors connexion.
 
-Candidate du lot 3 simplifié, limitée à trois évolutions d’assistance à la
-cuisson : programmation facultative des cuissons (Cuissons indépendantes,
-SYNC — Fin simultanée, MATCH — Réglages identiques, information seulement),
-température cible à cœur facultative par tuile, associée à l’aliment concerné,
-et contrôles élémentaires sur les champs structurés (températures et durées
-purement numériques manifestement invalides, durées libres toujours
-préservées). Aucune chronologie automatique, aucune minuterie, aucune
-connexion au Ninja, aucun import individuel JSON dans cette version.
-Format de données 5, migration sécurisée depuis les formats 1 à 4.
+Modèle JSON officiel, pour générer des recettes compatibles (par exemple avec
+ChatGPT) sans intervention de MUSE :
+
+- `modele-recette-complete.json` — recette fictive complète, prête à importer ;
+- `modele-recette-minimale.json` — modèle minimal valide (titre seul) ;
+- `MODELE-RECETTE-JSON.md` — documentation concise des champs obligatoires,
+  facultatifs et valeurs autorisées, avec consigne type pour ChatGPT.
+
+Assistance à la cuisson du lot 3 conservée : programmation facultative des
+cuissons (information seulement), température cible à cœur facultative par
+tuile, contrôles élémentaires C10/W50-01 sur les champs structurés, durées
+libres toujours préservées. Aucune refonte, aucun serveur, aucune dépendance,
+aucune intelligence artificielle embarquée, aucun import multiple.
 Préparée sur une branche distincte ; publication uniquement après
 contre-recette indépendante et autorisation de Michel.
 

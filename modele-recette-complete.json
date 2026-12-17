@@ -1,0 +1,89 @@
+{
+  "format": "mes-recettes-air-fryer-recette",
+  "recipe": {
+    "categories": [
+      "Poissons et fruits de mer",
+      "Plats complets"
+    ],
+    "cookingProgram": "sync",
+    "favorite": false,
+    "ingredients": [
+      "## Poisson",
+      "2 pavés de saumon, quantité libre acceptée : selon l’appétit.",
+      "1 cuillère à soupe d’huile d’olive.",
+      "Sel, poivre et citron au feeling.",
+      "## Légumes",
+      "Brocoli en fleurettes.",
+      "Pommes de terre grenaille, coupées en deux."
+    ],
+    "lastTried": null,
+    "nextAdjustments": "",
+    "observations": [
+      "Exemple fictif : tous les champs sont illustrés, aucun n’est obligatoire sauf le titre."
+    ],
+    "preparation": [
+      "Assaisonner le saumon et le laisser reposer 10 minutes.",
+      "Mélanger les pommes de terre avec un filet d’huile et du sel."
+    ],
+    "servings": 2,
+    "status": "a-tester",
+    "subtitle": "Recette d’exemple, à remplacer par la tienne",
+    "tiles": [
+      {
+        "coreFood": "Saumon",
+        "coreTemp": "52",
+        "kind": "beige",
+        "lines": [
+          {
+            "label": "Saumon",
+            "value": "environ 10 min"
+          },
+          {
+            "label": "Brocoli",
+            "value": "3 à 5 min"
+          }
+        ],
+        "mode": "AIR FRY",
+        "temp": "190",
+        "title": "Tiroir 1"
+      },
+      {
+        "coreFood": "",
+        "coreTemp": "",
+        "kind": "bleu",
+        "lines": [
+          {
+            "label": "Pommes de terre grenaille",
+            "value": "18 min"
+          }
+        ],
+        "mode": "ROAST",
+        "temp": "200",
+        "title": "Tiroir 2"
+      }
+    ],
+    "timeline": [
+      {
+        "text": "Lancer le tiroir 2.",
+        "time": "00 min",
+        "title": "Lancer les pommes de terre"
+      },
+      {
+        "text": "Lancer le tiroir 1, puis ajouter le brocoli en fin de cuisson.",
+        "time": "08 min",
+        "title": "Lancer le saumon"
+      },
+      {
+        "text": "Servir lorsque le saumon atteint sa température à cœur.",
+        "time": "Assemblage",
+        "title": "Servir"
+      }
+    ],
+    "title": "Exemple fictif — Saumon, brocoli et pommes de terre grenaille",
+    "totalCost": 11.5,
+    "vigilance": [
+      "Contrôler la température à cœur du saumon avec la sonde."
+    ]
+  },
+  "version": 1
+}
