@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.6.1 PWA (candidate, correctifs W60-01 à W60-03)
+# MES RECETTES AIR FRYER — V0.6.2 PWA (candidate, correctif W60-02 résiduel)
 
 Mon carnet personnel de recettes.
 
@@ -7,13 +7,17 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Correctifs V0.6.1, uniquement les trois anomalies de la contre-recette
-indépendante de la V0.6.0 : catégories associées par intitulé exact seul,
-identifiants de catégories externes ignorés et signalés (W60-01) ; échec
-d’écriture distingué d’un échec de relecture après écriture, état incertain
-annoncé honnêtement, réessai et annulation sécurisés par relecture sans
-doublon (W60-02) ; import bloqué tant que le carnet original n’a pas été
-relu avec succès (W60-03). Aucune nouvelle fonctionnalité.
+Correctif V0.6.2, uniquement la réserve résiduelle W60-02 : lorsqu’un
+import présente un état d’écriture incertain (écriture faite, relecture de
+vérification échouée), la navigation inférieure Recettes/Réglages et toute
+écriture concurrente sont bloquées sur la prévisualisation tant que la
+relecture n’a pas constaté l’état réel du carnet, pour ne pas écraser la
+recette importée. Correctifs V0.6.1 conservés : catégories associées par
+intitulé exact seul, identifiants externes ignorés et signalés (W60-01) ;
+échec d’écriture distingué d’un échec de relecture, état incertain annoncé
+honnêtement, réessai et annulation sécurisés par relecture sans doublon
+(W60-02) ; import bloqué tant que le carnet original n’a pas été relu avec
+succès (W60-03). Aucune nouvelle fonctionnalité.
 
 Import individuel JSON (V0.6.0) : **importer une recette individuelle au
 format JSON** (bouton « Importer une recette » sous « Nouvelle recette »,
