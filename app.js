@@ -1,5 +1,9 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.7.0 PWA (candidate, lot 4B : F04 export individuel JSON, F02 impression/PDF)
+/* MES RECETTES AIR FRYER — V0.8.0 PWA (candidate lot 5 : mode cuisine B04/D02/D03/D08)
+   Ingrédients et étapes à cocher en session seulement (jamais enregistrés),
+   mode étape par étape, maintien facultatif de l’écran allumé pendant le
+   mode cuisine uniquement. Impression/PDF maintenus au parking (réserve
+   W70-01 acceptée), import/export JSON intégralement préservés.
    Import d’une seule recette JSON (bouton « Importer une recette »,
    prévisualisation, confirmation), strictement distinct de la restauration
    complète du carnet. W60-01 : catégories associées par intitulé exact
@@ -23,7 +27,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 5;
-var APP_VERSION = "V0.7.0 PWA";
+var APP_VERSION = "V0.8.1 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -617,6 +621,126 @@ var searchQuery = "";
 var filterFavorites = false;
 var filterCategoryId = "";
 var filterStatus = "";
+/* Lot 5 — session de cuisine : coches ingrédients (B04) et étapes (D03)
+   uniquement en mémoire, jamais écrites dans la recette ni le carnet.
+   La session vit tant qu’on reste sur la fiche de la recette (fiche <->
+   mode cuisine) ; quitter la fiche la termine et remet les coches à zéro.
+   D08 : maintien de l’écran allumé facultatif, uniquement en mode cuisine,
+   libéré à chaque sortie du mode ; indisponibilité ou refus sans blocage. */
+var cookingSession = null;
+function wakeLockSupported() {
+  return typeof navigator !== "undefined" && !!navigator.wakeLock &&
+    typeof navigator.wakeLock.request === "function";
+}
+function ensureCookingSession(id) {
+  if (cookingSession && cookingSession.recipeId !== id) endCookingSession();
+  if (!cookingSession) {
+    cookingSession = {
+      recipeId: id, stepIndex: 0, inCookingMode: false,
+      checkedIngredients: {}, doneSteps: {},
+      wakeLockWanted: false, wakeLock: null, wakeLockPending: null,
+      wakeLockState: wakeLockSupported() ? "off" : "unavailable"
+    };
+  }
+  return cookingSession;
+}
+function releaseCookingWakeLock() {
+  if (!cookingSession) return;
+  var lock = cookingSession.wakeLock;
+  cookingSession.wakeLock = null;
+  /* W80-02 : une demande encore en cours n’est pas annulable, mais
+     son octroi ultérieur sera libéré immédiatement (voir
+     requestCookingWakeLock) car le mode est quitté ou l’option
+     désactivée entre-temps. */
+  if (cookingSession.wakeLockState === "on" ||
+      cookingSession.wakeLockState === "pending")
+    cookingSession.wakeLockState = "off";
+  if (lock) {
+    try {
+      var released = lock.release();
+      if (released && released.catch) released.catch(function () {});
+    } catch (e) { /* libération déjà faite par le système : rien à faire */ }
+  }
+}
+function endCookingSession() {
+  if (!cookingSession) return;
+  releaseCookingWakeLock();
+  cookingSession = null;
+}
+function requestCookingWakeLock() {
+  if (!cookingSession) return Promise.resolve(false);
+  var session = cookingSession;
+  /* W80-02 : une seule demande en vol à la fois. Appuis rapides,
+     bascules et retour au premier plan pendant l’attente réutilisent
+     la même demande : aucun verrou orphelin possible. */
+  if (session.wakeLockPending) return session.wakeLockPending;
+  if (session.wakeLock) return Promise.resolve(true);
+  if (!wakeLockSupported()) {
+    session.wakeLockState = "unavailable";
+    return Promise.resolve(false);
+  }
+  session.wakeLockState = "pending";
+  var pending;
+  try {
+    pending = navigator.wakeLock.request("screen").then(function (lock) {
+      if (session.wakeLockPending === pending) session.wakeLockPending = null;
+      if (cookingSession !== session || !session.inCookingMode ||
+          !session.wakeLockWanted) {
+        /* Sortie du mode, fin de session ou désactivation pendant la
+           demande : libération immédiate dès l’octroi. */
+        try {
+          var releasedLate = lock.release();
+          if (releasedLate && releasedLate.catch)
+            releasedLate.catch(function () {});
+        } catch (e) {}
+        if (cookingSession === session) session.wakeLockState = "off";
+        return false;
+      }
+      if (session.wakeLock && session.wakeLock !== lock) {
+        try { session.wakeLock.release(); } catch (e) {}
+      }
+      session.wakeLock = lock;
+      session.wakeLockState = "on";
+      if (lock.addEventListener) lock.addEventListener("release", function () {
+        if (cookingSession === session && session.wakeLock === lock) {
+          session.wakeLock = null;
+          if (session.wakeLockState === "on") session.wakeLockState = "off";
+          if (session.inCookingMode) renderCookingMode(session.recipeId);
+        }
+      });
+      return true;
+    }).catch(function () {
+      if (session.wakeLockPending === pending) session.wakeLockPending = null;
+      if (cookingSession === session)
+        session.wakeLockState =
+          (session.inCookingMode && session.wakeLockWanted)
+            ? "refused" : "off";
+      return false;
+    });
+  } catch (e) {
+    session.wakeLockState = "refused";
+    return Promise.resolve(false);
+  }
+  session.wakeLockPending = pending;
+  return pending;
+}
+function cookingVisibilityChanged() {
+  /* iOS libère le Wake Lock quand l’app passe en arrière-plan : au retour,
+     le redemander si Michel l’avait activé et qu’il est toujours en mode
+     cuisine. Sans blocage si la demande échoue. */
+  if (!cookingSession || !cookingSession.inCookingMode ||
+      !cookingSession.wakeLockWanted || cookingSession.wakeLock ||
+      cookingSession.wakeLockPending) return;
+  if (typeof document !== "undefined" && document.visibilityState &&
+      document.visibilityState !== "visible") return;
+  requestCookingWakeLock().then(function () {
+    if (cookingSession && cookingSession.inCookingMode)
+      renderCookingMode(cookingSession.recipeId);
+  });
+}
+if (typeof document !== "undefined" &&
+    typeof document.addEventListener === "function")
+  document.addEventListener("visibilitychange", cookingVisibilityChanged);
 function normalizeText(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -847,6 +971,7 @@ function persistOrWarn(successText) {
 /* ---------- Écran de récupération (W01) ---------- */
 function renderRecovery() {
   if (blockWhileImportUncertain()) return;
+  endCookingSession();
   collectCurrentSection = null;
   renderNav();
   app.innerHTML = "<h1>Carnet illisible</h1>" + noticeHtml() +
@@ -902,6 +1027,7 @@ function renderRecovery() {
 /* ---------- Accueil : Recettes ---------- */
 function renderHome() {
   if (blockWhileImportUncertain()) return;
+  endCookingSession();
   collectCurrentSection = null;
   currentTab = "recettes";
   renderNav();
@@ -1009,15 +1135,28 @@ function renderHome() {
 }
 
 /* ---------- Fiche recette ---------- */
-function ingredientsSection(items) {
+function ingredientsSection(items, checkable) {
   if (!items.length) return "";
   var html = "<h2>Ingrédients</h2>" + '<div class="card">';
   var inList = false;
-  items.forEach(function (line) {
+  items.forEach(function (line, index) {
     var group = ingredientGroupName(line);
     if (group) {
       if (inList) { html += "</ul>"; inList = false; }
       html += '<h3 class="ingredient-group">' + esc(group) + "</h3>";
+    } else if (checkable) {
+      /* B04 : grande case tactile, session seulement, recette intacte.
+         La fiche imprimable et la prévisualisation restent sans cases. */
+      if (inList) { html += "</ul>"; inList = false; }
+      var checked = !!(cookingSession &&
+        cookingSession.checkedIngredients[index]);
+      html += '<button class="ingredient-check' + (checked ? " done" : "") +
+        '" type="button" data-ingredient-index="' + index +
+        '" aria-pressed="' + (checked ? "true" : "false") +
+        '" aria-label="' + (checked ? "Décocher : " : "Cocher : ") +
+        esc(line) + '"><span class="check-box" aria-hidden="true">' +
+        (checked ? "✓" : "") + '</span><span class="check-text">' +
+        esc(line) + "</span></button>";
     } else {
       if (!inList) { html += '<ul class="plain">'; inList = true; }
       html += "<li>" + esc(line) + "</li>";
@@ -1032,14 +1171,10 @@ function listSection(title, items) {
   items.forEach(function (p) { html += "<li>" + esc(p) + "</li>"; });
   return html + "</ul></div>";
 }
-function renderRecipe(id) {
-  if (blockWhileImportUncertain()) return;
-  var r = findRecipe(id);
-  if (!r) { renderHome(); return; }
-  collectCurrentSection = null;
-  renderNav();
-  var html = '<button class="back no-print" id="btn-back">‹ Recettes</button>' + noticeHtml() +
-    "<h1>" + esc(r.title) + "</h1>";
+/* Contenu de la fiche, sans boutons ni navigation : partagé par
+   l’écran recette et par la fiche imprimable autonome (W70-01). */
+function recipeContentHtml(r, checkableIngredients) {
+  var html = "<h1>" + esc(r.title) + "</h1>";
   if (r.subtitle) html += '<p class="subtitle">' + esc(r.subtitle) + "</p>";
   if (recipeCategoryNames(r).length || r.status || r.cookingProgram) {
     html += '<div class="chips">';
@@ -1067,7 +1202,7 @@ function renderRecipe(id) {
         '<div class="price-note">Coût estimé</div>';
     html += "</section>";
   }
-  html += ingredientsSection(r.ingredients);
+  html += ingredientsSection(r.ingredients, checkableIngredients);
   html += listSection("Préparation", r.preparation);
 
   if (r.tiles.length) {
@@ -1117,7 +1252,25 @@ function renderRecipe(id) {
         esc(r.nextAdjustments) + "</span></div>";
     html += "</div>";
   }
-  html += '<div class="toolbar no-print">' +
+  return html;
+}
+function renderRecipe(id) {
+  if (blockWhileImportUncertain()) return;
+  var r = findRecipe(id);
+  if (!r) { renderHome(); return; }
+  ensureCookingSession(r.id);
+  cookingSession.inCookingMode = false;
+  releaseCookingWakeLock();
+  collectCurrentSection = null;
+  renderNav();
+  var html = '<div class="top-row no-print">' +
+    '<button class="back" id="btn-back">‹ Recettes</button>' +
+    '<span class="top-actions">' +
+    '<button class="cooking-mode-btn" id="btn-cooking-mode" type="button">Mode cuisine</button>' +
+    '<button class="actions-jump" id="btn-actions-top" type="button" ' +
+    'aria-label="Aller aux actions en bas de la recette">Actions ↓</button></span></div>' +
+    noticeHtml() + recipeContentHtml(r, true);
+  html += '<div class="toolbar no-print" id="recipe-actions">' +
     '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
     '<button class="btn" id="btn-export-recipe">Exporter la recette</button>' +
     '<button class="btn" id="btn-print">Imprimer / PDF</button>' +
@@ -1129,11 +1282,42 @@ function renderRecipe(id) {
   window.scrollTo(0, 0);
   bindUnsavedBanner();
   document.getElementById("btn-back").addEventListener("click", renderHome);
+  document.getElementById("btn-cooking-mode").addEventListener("click", function () {
+    renderCookingMode(r.id);
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-ingredient-index]"),
+    function (el) {
+      el.addEventListener("click", function () {
+        var index = el.getAttribute("data-ingredient-index");
+        if (cookingSession.checkedIngredients[index])
+          delete cookingSession.checkedIngredients[index];
+        else cookingSession.checkedIngredients[index] = true;
+        /* W80-01 : mise à jour de la seule case, sans re-rendu de la
+           fiche — la position de défilement est conservée. */
+        var checked = !!cookingSession.checkedIngredients[index];
+        if (checked) el.classList.add("done");
+        else el.classList.remove("done");
+        el.setAttribute("aria-pressed", checked ? "true" : "false");
+        var box = el.querySelector(".check-box");
+        if (box) box.textContent = checked ? "✓" : "";
+        var text = el.querySelector(".check-text");
+        el.setAttribute("aria-label",
+          (checked ? "Décocher : " : "Cocher : ") +
+          (text ? text.textContent : ""));
+      });
+    });
+  document.getElementById("btn-actions-top").addEventListener("click", function () {
+    var actions = document.getElementById("recipe-actions");
+    if (actions && actions.scrollIntoView)
+      actions.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   document.getElementById("btn-edit").addEventListener("click", function () { renderEditHub(r.id); });
   document.getElementById("btn-export-recipe").addEventListener("click", function () {
     exportRecipeJson(r.id);
   });
-  document.getElementById("btn-print").addEventListener("click", printRecipe);
+  document.getElementById("btn-print").addEventListener("click", function () {
+    printRecipe(r.id);
+  });
   document.getElementById("btn-heart").addEventListener("click", function () {
     toggleFavorite(r.id); renderRecipe(r.id);
   });
@@ -1146,6 +1330,143 @@ function renderRecipe(id) {
     trashRecipe(r.id);
     renderHome();
   });
+}
+
+/* ---------- Lot 5 : mode cuisine (D02/D03/D08) ---------- */
+function exitCookingMode(id) {
+  if (cookingSession) {
+    cookingSession.inCookingMode = false;
+    releaseCookingWakeLock();
+  }
+  renderRecipe(id);
+}
+function renderCookingMode(id) {
+  if (blockWhileImportUncertain()) return;
+  var r = findRecipe(id);
+  if (!r) { renderHome(); return; }
+  ensureCookingSession(r.id);
+  cookingSession.inCookingMode = true;
+  collectCurrentSection = null;
+  renderNav();
+  var steps = r.timeline || [];
+  if (cookingSession.stepIndex >= steps.length)
+    cookingSession.stepIndex = Math.max(0, steps.length - 1);
+  var index = cookingSession.stepIndex;
+  var doneCount = steps.filter(function (s, i) {
+    return cookingSession.doneSteps[i];
+  }).length;
+  var wakeOn = cookingSession.wakeLockState === "on" ||
+    cookingSession.wakeLockState === "pending";
+  var wakeLabel = wakeOn
+    ? "Garder l’écran allumé : oui"
+    : "Garder l’écran allumé : non";
+  var html = '<div class="top-row no-print">' +
+    '<button class="back" id="btn-cooking-quit" type="button">‹ Quitter</button>' +
+    '<span class="cooking-progress-label">' +
+    (steps.length ? "Étape " + (index + 1) + " sur " + steps.length
+      : "Mode cuisine") + "</span></div>" +
+    noticeHtml() +
+    '<p class="subtitle cooking-recipe-title">' + esc(r.title) + "</p>";
+  if (steps.length) {
+    html += '<div class="cooking-progress" role="img" aria-label="Progression : ' +
+      doneCount + " étape(s) terminée(s) sur " + steps.length + '">';
+    steps.forEach(function (s, i) {
+      html += '<span class="cooking-dot' +
+        (cookingSession.doneSteps[i] ? " done" : "") +
+        (i === index ? " current" : "") + '">' +
+        (cookingSession.doneSteps[i] ? "✓" : (i + 1)) + "</span>";
+    });
+    html += "</div>";
+    var step = steps[index];
+    var done = !!cookingSession.doneSteps[index];
+    html += '<section class="step-card cooking-step' + (done ? " done" : "") + '">' +
+      '<div class="when">' + esc(step.time) + "</div>";
+    if (step.title)
+      html += '<div class="step-title">' + esc(step.title) + "</div>";
+    html += '<div class="instructions">';
+    String(step.text || "").split("\n").forEach(function (para) {
+      if (para.trim()) html += "<p>" + esc(para) + "</p>";
+    });
+    html += "</div>" +
+      '<button class="cooking-done-btn' + (done ? " done" : "") +
+      '" id="btn-cooking-done" type="button" aria-pressed="' +
+      (done ? "true" : "false") + '">' +
+      (done ? "✓ Étape terminée" : "Marquer comme terminée") +
+      "</button></section>" +
+      '<div class="cooking-nav no-print">' +
+      '<button class="btn cooking-nav-btn" id="btn-cooking-prev" type="button"' +
+      (index === 0 ? " disabled" : "") + ">‹ Précédent</button>" +
+      '<button class="btn primary cooking-nav-btn" id="btn-cooking-next" type="button"' +
+      (index >= steps.length - 1 ? " disabled" : "") + ">Suivant ›</button></div>";
+    if (index >= steps.length - 1)
+      html += '<p class="subtitle cooking-end">Dernière étape. ' +
+        "Quand tu as fini, touche « Quitter » en haut pour revenir à la fiche.</p>";
+  } else {
+    html += '<div class="card cooking-empty"><p style="margin:0">' +
+      "Aucune chronologie pour cette recette : il n’y a pas d’étape à " +
+      "suivre pas à pas. Tu peux revenir à la fiche avec « Quitter » " +
+      "et cocher les ingrédients au fur et à mesure.</p></div>";
+  }
+  html += '<div class="card cooking-wake no-print">' +
+    '<button class="btn cooking-wake-btn" id="btn-cooking-wake" type="button" ' +
+    'aria-pressed="' + (wakeOn ? "true" : "false") +
+    '">' + wakeLabel + "</button>";
+  if (cookingSession.wakeLockState === "unavailable")
+    html += '<p class="hint">Maintien de l’écran indisponible sur cet ' +
+      "appareil ou ce navigateur : le mode cuisine reste pleinement " +
+      "utilisable, l’écran peut simplement s’éteindre tout seul.</p>";
+  else if (cookingSession.wakeLockState === "refused")
+    html += '<p class="hint">Le maintien de l’écran a été refusé par ' +
+      "l’appareil : le mode cuisine reste pleinement utilisable, " +
+      "tu peux réessayer le bouton.</p>";
+  else
+    html += '<p class="hint">Optionnel, uniquement pendant le mode ' +
+      "cuisine : l’écran reste allumé jusqu’à la sortie du mode.</p>";
+  html += "</div>" +
+    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  app.innerHTML = html;
+  window.scrollTo(0, 0);
+  bindUnsavedBanner();
+  document.getElementById("btn-cooking-quit").addEventListener("click",
+    function () { exitCookingMode(r.id); });
+  var doneBtn = document.getElementById("btn-cooking-done");
+  if (doneBtn) doneBtn.addEventListener("click", function () {
+    if (cookingSession.doneSteps[index])
+      delete cookingSession.doneSteps[index];
+    else cookingSession.doneSteps[index] = true;
+    renderCookingMode(r.id);
+  });
+  var prevBtn = document.getElementById("btn-cooking-prev");
+  if (prevBtn) prevBtn.addEventListener("click", function () {
+    if (cookingSession.stepIndex > 0) cookingSession.stepIndex -= 1;
+    renderCookingMode(r.id);
+  });
+  var nextBtn = document.getElementById("btn-cooking-next");
+  if (nextBtn) nextBtn.addEventListener("click", function () {
+    if (cookingSession.stepIndex < steps.length - 1)
+      cookingSession.stepIndex += 1;
+    renderCookingMode(r.id);
+  });
+  document.getElementById("btn-cooking-wake").addEventListener("click",
+    function () {
+      if (cookingSession.wakeLockWanted &&
+          (cookingSession.wakeLockState === "on" ||
+           cookingSession.wakeLockState === "pending")) {
+        /* W80-02 : désactivation possible même pendant une demande
+           en cours ; le verrou éventuel sera libéré à l’octroi. */
+        cookingSession.wakeLockWanted = false;
+        releaseCookingWakeLock();
+        renderCookingMode(r.id);
+        return;
+      }
+      cookingSession.wakeLockWanted = true;
+      var wakeRequest = requestCookingWakeLock();
+      renderCookingMode(r.id);
+      wakeRequest.then(function () {
+        if (cookingSession && cookingSession.inCookingMode &&
+            cookingSession.recipeId === r.id) renderCookingMode(r.id);
+      });
+    });
 }
 
 /* ---------- Réglages (W03, W07, W12) ---------- */
@@ -1170,6 +1491,7 @@ function storageInfoText() {
 }
 function renderSettings() {
   if (blockWhileImportUncertain()) return;
+  endCookingSession();
   collectCurrentSection = null;
   currentTab = "reglages";
   renderNav();
@@ -1334,8 +1656,8 @@ function renderSettings() {
 }
 
 /* ---------- Export / restauration JSON (W03, W04) ---------- */
-function downloadText(text, filename) {
-  var blob = new Blob([text], { type: "application/json" });
+function downloadText(text, filename, type) {
+  var blob = new Blob([text], { type: type || "application/json" });
   var url = URL.createObjectURL(blob);
   var a = document.createElement("a");
   a.href = url;
@@ -1432,15 +1754,136 @@ function exportRecipeJson(id) {
   downloadText(text, filename);
   return true;
 }
-/* ---------- F02 : impression et PDF natifs (V0.7.0) ----------
-   Fonctions natives du navigateur uniquement ; la feuille de style
-   d’impression (index.html) masque boutons et navigation et conserve
-   grandes tuiles pastel et chronologie. Sur iPhone, l’aperçu
-   d’impression permet aussi l’enregistrement en PDF dans Fichiers. */
-function printRecipe() {
-  if (blockWhileImportUncertain()) return false;
-  window.print();
+/* ---------- F02 / W70-01 : impression et PDF (V0.7.1) ----------
+   Dans Safari et sur ordinateur, window.print() ouvre l’aperçu natif
+   (impression et enregistrement PDF), avec la feuille de style
+   d’impression de index.html. Dans la PWA installée sur l’écran
+   d’accueil iPhone (mode standalone), window.print() peut rester sans
+   aucun effet ni erreur selon la version d’iOS (régression WebKit
+   documentée) : le bouton semblait mort. Dans ce mode, on partage donc
+   une fiche imprimable autonome (document HTML, présentation validée,
+   sans boutons ni navigation) via le partage natif : « Imprimer » ou
+   « Enregistrer dans Fichiers » depuis la feuille de partage, puis
+   impression/PDF depuis Fichiers. Le contenu voyage dans le fichier,
+   donc aucune dépendance au stockage séparé de Safari. Le carnet
+   n’est jamais modifié. */
+var PRINTABLE_CSS =
+  ":root{--bg:#fdf9f3;--card:#fff;--ink:#2f2a26;--muted:#8a7f74;" +
+  "--beige:#f6e7d3;--beige-ink:#7a5a33;--bleu:#ddeaf6;--bleu-ink:#33597a;" +
+  "--vert:#dff0e2;--vert-ink:#33684a;--rose:#fbe3e0;--rose-ink:#8a4438;" +
+  "--accent:#007aff;--radius:24px}" +
+  "*{box-sizing:border-box}html,body{margin:0;padding:0}" +
+  "body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;" +
+  "background:var(--bg);color:var(--ink);line-height:1.5}" +
+  "main{max-width:640px;margin:0 auto;padding:20px 18px 40px}" +
+  "h1{font-size:30px;line-height:1.15;margin:10px 0 4px;letter-spacing:-.02em}" +
+  "h2{font-size:21px;margin:34px 0 14px;letter-spacing:-.01em}" +
+  ".subtitle{color:var(--muted);font-size:16px;margin:0 0 8px}" +
+  ".card{background:var(--card);border-radius:var(--radius);padding:20px;margin:14px 0}" +
+  ".chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}" +
+  ".chip{border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}" +
+  ".chip.beige{background:var(--beige);color:var(--beige-ink)}" +
+  ".chip.bleu{background:var(--bleu);color:var(--bleu-ink)}" +
+  ".chip.vert{background:var(--vert);color:var(--vert-ink)}" +
+  ".chip.rose{background:var(--rose);color:var(--rose-ink)}" +
+  ".tile{border-radius:28px;padding:22px;margin:16px 0}" +
+  ".tile.beige{background:var(--beige)}.tile.bleu{background:var(--bleu)}" +
+  ".tile.vert{background:var(--vert)}.tile.rose{background:var(--rose)}" +
+  ".tile .tile-title{font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75}" +
+  ".tile .mode{font-size:17px;font-weight:600;margin-top:2px}" +
+  ".tile .temp{font-size:64px;font-weight:800;line-height:1.05;letter-spacing:-.03em;margin:8px 0 4px}" +
+  ".tile .temp small{font-size:30px;font-weight:700}" +
+  ".tile .core-temp{display:inline-block;margin-top:6px;padding:6px 14px;border-radius:999px;" +
+  "background:rgba(255,255,255,.65);font-size:17px;font-weight:700}" +
+  ".tile ul{list-style:none;margin:12px 0 0;padding:0}" +
+  ".tile li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;" +
+  "border-top:1px solid rgba(0,0,0,.07);font-size:17px}" +
+  ".tile li .dur{font-weight:800;white-space:nowrap}" +
+  ".step-card{background:var(--card);border-radius:28px;padding:26px 24px;margin:18px 0}" +
+  ".step-card .when{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1.1;color:var(--accent)}" +
+  ".step-card .step-title{font-size:21px;font-weight:700;margin-top:8px}" +
+  ".step-card .instructions{font-size:18px;margin-top:12px}" +
+  ".step-card .instructions p{margin:10px 0}" +
+  "ul.plain{margin:0;padding-left:22px}ul.plain li{margin:8px 0;font-size:17px}" +
+  ".ingredient-group{font-size:17px;margin:18px 0 6px;color:var(--beige-ink)}" +
+  ".ingredient-group:first-child{margin-top:0}" +
+  ".kv{display:flex;justify-content:space-between;gap:16px;padding:10px 0;" +
+  "border-top:1px solid #f0e7d8;font-size:16px}.kv:first-child{border-top:0}" +
+  ".kv .v{font-weight:700;text-align:right}" +
+  ".price-people{font-size:18px;font-weight:700;margin-top:6px}" +
+  ".price-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}" +
+  ".price-cell{min-width:0;background:rgba(255,255,255,.55);border-radius:18px;padding:14px}" +
+  ".price-label{font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.75}" +
+  ".price-amount{font-size:34px;font-weight:800;line-height:1.15;letter-spacing:-.02em;margin-top:4px;white-space:nowrap}" +
+  ".price-note{font-size:14px;font-weight:600;margin-top:12px;opacity:.8}" +
+  "footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}" +
+  "@page{margin:14mm}" +
+  "@media print{html,body{background:#fff}main{max-width:none;margin:0;padding:0}" +
+  "h1{font-size:26px;margin-top:0}" +
+  "h2{font-size:19px;margin:24px 0 10px;break-after:avoid;page-break-after:avoid}" +
+  "h3{break-after:avoid;page-break-after:avoid}" +
+  ".card,.step-card{border:1px solid #eadfcf}" +
+  ".tile,.step-card,.price-tile{break-inside:avoid;page-break-inside:avoid}" +
+  ".tile,.chip,.core-temp,.price-cell,.step-card .when" +
+  "{-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+  ".tile .temp{font-size:48px}.tile .temp small{font-size:24px}" +
+  ".step-card{padding:18px 20px;margin:14px 0}.step-card .when{font-size:32px}" +
+  ".step-card .instructions{font-size:16px}.price-amount{font-size:28px}" +
+  "ul.plain li{font-size:15px}.subtitle{font-size:15px}footer{display:none}}";
+function printableRecipeHtml(r) {
+  return "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n" +
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
+    "<title>" + esc(r.title) + "</title>\n<style>" + PRINTABLE_CSS + "</style>\n" +
+    "</head>\n<body>\n<main>\n" + recipeContentHtml(r) +
+    "\n<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>\n" +
+    "</main>\n</body>\n</html>\n";
+}
+function recipePrintFilename(r) {
+  return recipeExportFilename(r).replace(/\.json$/, "") + "-fiche.html";
+}
+function isStandaloneApp() {
+  try {
+    if (typeof navigator !== "undefined" && navigator.standalone) return true;
+    return !!(window.matchMedia &&
+      window.matchMedia("(display-mode: standalone)").matches);
+  } catch (e) { return false; }
+}
+function sharePrintableRecipe(r) {
+  var text = printableRecipeHtml(r);
+  var filename = recipePrintFilename(r);
+  try {
+    if (typeof navigator !== "undefined" && navigator.share &&
+        typeof File !== "undefined") {
+      var file = new File([text], filename, { type: "text/html" });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        var shared = navigator.share({ files: [file], title: r.title });
+        if (shared && shared.catch)
+          shared.catch(function (e) {
+            if (!e || e.name !== "AbortError")
+              downloadText(text, filename, "text/html");
+          });
+        return true;
+      }
+    }
+  } catch (e) { /* partage indisponible : repli sur le téléchargement */ }
+  downloadText(text, filename, "text/html");
+  notice = { type: "ok", text: "Fiche imprimable préparée (" + filename + "). " +
+    "Ouvre-la depuis Fichiers, puis Partager → Imprimer pour imprimer " +
+    "ou enregistrer en PDF." };
+  renderRecipe(r.id);
   return true;
+}
+function printRecipe(id) {
+  if (blockWhileImportUncertain()) return false;
+  var r = findRecipe(id);
+  if (!r) return false;
+  if (isStandaloneApp()) return sharePrintableRecipe(r);
+  try {
+    window.print();
+    return true;
+  } catch (e) {
+    return sharePrintableRecipe(r);
+  }
 }
 
 /* Restauration : validation complète, confirmation explicite avec les nombres,
@@ -2081,6 +2524,7 @@ function sectionSummary(key) {
 
 function renderEditHub(id) {
   if (blockWhileImportUncertain()) return;
+  endCookingSession();
   collectCurrentSection = null;
   var existing = id ? findRecipe(id) : null;
   if (!draft || (existing && draft.id !== existing.id) || (!existing && !draftIsNew)) {

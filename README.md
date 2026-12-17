@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.7.0 PWA (candidate, lot 4B)
+# MES RECETTES AIR FRYER — V0.8.1 PWA (candidate corrective lot 5)
 
 Mon carnet personnel de recettes.
 
@@ -7,25 +7,40 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Lot 4B, uniquement deux fonctionnalités :
+Candidate corrective V0.8.1, base exclusive candidate V0.8.0
+(lot 5 mode cuisine, quatre fonctionnalités B04/D02/D03/D08).
+Uniquement deux anomalies corrigées : W80-01, cocher ou décocher un
+ingrédient conserve la position de défilement, sans retour en haut de
+la fiche ; W80-02, demandes simultanées de maintien de l’écran
+allumé empêchées et libération garantie à chaque sortie du mode
+cuisine, même lorsqu’une demande est encore en cours. Réserve
+concernant l’impression acceptée — impression et génération PDF
+maintenues au parking, sans retouche hors non-régression.
 
-- **F04 — Export individuel JSON** : bouton « Exporter la recette » sur
-  chaque fiche. Le fichier produit utilise le format JSON officiel de
-  l’import individuel (`mes-recettes-air-fryer-recette`, version 1) et peut
-  donc être réimporté tel quel. Toutes les informations de la recette sont
-  préservées, catégories par intitulé uniquement (jamais d’identifiants),
-  quantités et durées libres conservées telles quelles. Sur iPhone, le
-  partage natif propose « Enregistrer dans Fichiers » (iCloud compris) ;
-  à défaut, le fichier est téléchargé. L’export ne modifie jamais le
-  carnet. À la réimportation, les règles existantes s’appliquent : statut
-  « À tester », nouvel identifiant unique, doublon potentiel signalé.
-- **F02 — Impression et PDF** : bouton « Imprimer / PDF » sur chaque fiche,
-  fonctions natives du navigateur uniquement, sans moteur PDF
-  supplémentaire. La présentation moderne et aérée est conservée — grandes
-  tuiles pastel, chronologie — boutons et navigation sont masqués à
-  l’impression, et les coupures de pages sur les tuiles et les étapes sont
-  évitées. Sur iPhone, l’aperçu d’impression permet aussi l’enregistrement
-  en PDF dans Fichiers.
+- **B04 — Ingrédients à cocher** : grande case tactile devant chaque
+  ingrédient sur la fiche, groupes d’ingrédients conservés. Cocher ne
+  modifie ni les quantités ni la recette originale : les coches vivent
+  uniquement pendant la session, tant qu’on reste sur la fiche, et
+  repartent à zéro quand on la quitte. Rien n’est enregistré.
+- **D02 — Mode étape par étape** : bouton « Mode cuisine » en haut de
+  chaque fiche, une seule grande étape de la chronologie à la fois,
+  progression claire (« Étape 2 sur 7 » et repères), boutons
+  Précédent et Suivant grands et accessibles, sortie facile à tout
+  moment vers la fiche. Recette sans chronologie : message simple,
+  aucun blocage.
+- **D03 — Actions à cocher** : chaque étape peut être marquée comme
+  terminée, distinction visuelle claire, coches conservées pendant la
+  session de cuisine uniquement, jamais enregistrées dans la recette.
+- **D08 — Maintien de l’écran allumé** : option facultative, uniquement
+  pendant le mode cuisine, via la capacité native de l’iPhone
+  (Wake Lock) quand elle est disponible ; libération à la sortie du
+  mode ; si la fonction est indisponible ou refusée, le mode cuisine
+  reste pleinement utilisable.
+
+Aucun chronomètre ni alerte sonore, aucun recalcul automatique de la
+chronologie, aucune modification du format de données 5, aucune
+migration, aucune nouvelle dépendance, fonctionnement hors connexion
+conservé. Import et export JSON intégralement préservés.
 
 Import individuel JSON (V0.6.0, correctifs W60-01 à W60-03 et réserve
 W60-02 en V0.6.1/V0.6.2) : bouton « Importer une recette » sous
@@ -53,7 +68,7 @@ tuile, contrôles élémentaires C10/W50-01 sur les champs structurés, durées
 libres toujours préservées. Architecture et format de données 5 inchangés,
 aucune migration, aucune dépendance supplémentaire, aucune refonte, aucun
 serveur, aucune intelligence artificielle embarquée, aucun import multiple.
-Fonctionnement hors connexion. Lots 5 et 6 suspendus. Préparée sur une
+Fonctionnement hors connexion. Lot 6 suspendu. Préparée sur une
 branche distincte ; publication uniquement après contre-recette indépendante
 et autorisation de Michel.
 

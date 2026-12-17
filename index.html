@@ -72,6 +72,11 @@ ul.plain{margin:0;padding-left:22px} ul.plain li{margin:8px 0;font-size:17px}
 .import-recipe-btn{display:block;width:100%;min-height:54px;margin:0 0 18px;background:#fff;color:var(--accent);border:2px solid #f0dfc8;border-radius:18px;padding:15px 20px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
 .import-recipe-btn:active{transform:scale(.99)}
 .back{background:none;border:0;font:inherit;font-weight:700;color:var(--accent);font-size:17px;padding:6px 0;cursor:pointer}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.actions-jump{flex:none;min-height:44px;border:0;border-radius:999px;padding:10px 16px;
+  font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:#efe7db;color:var(--ink)}
+.actions-jump:active{transform:scale(.98)}
+.toolbar{scroll-margin-top:16px}
 .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(255,255,255,.94);
   border-top:1px solid #eadfcf;padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(10px)}
 .bottom-nav .inner{max-width:640px;margin:0 auto;display:flex}
@@ -132,7 +137,51 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
 .price-note{font-size:14px;font-weight:600;margin-top:12px;opacity:.8}
 @media (max-width:360px){.price-grid{grid-template-columns:1fr}.price-amount{font-size:32px}}
 
-/* F02 — Impression et PDF (V0.7.0) : présentation moderne et aérée
+
+/* Lot 5 — Mode cuisine (B04/D02/D03/D08) : grandes cibles tactiles,
+   gros caractères, tuiles pastel aérées, aucune surcharge. */
+.top-actions{display:flex;gap:8px;flex:none}
+.cooking-mode-btn{flex:none;min-height:44px;border:0;border-radius:999px;padding:10px 16px;
+  font:inherit;font-weight:800;font-size:15px;cursor:pointer;background:var(--accent);color:#fff}
+.cooking-mode-btn:active{transform:scale(.98)}
+.ingredient-check{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;
+  text-align:left;border:0;border-top:1px solid #f0e7d8;background:none;cursor:pointer;
+  font:inherit;font-size:18px;color:inherit;padding:10px 2px}
+.ingredient-check:first-of-type{border-top:0}
+.ingredient-check .check-box{flex:none;width:34px;height:34px;border-radius:10px;
+  border:2.5px solid #d8c6a8;background:#fff;display:flex;align-items:center;
+  justify-content:center;font-size:22px;font-weight:800;color:var(--vert-ink)}
+.ingredient-check.done .check-box{background:var(--vert);border-color:transparent}
+.ingredient-check.done .check-text{color:var(--muted);text-decoration:line-through}
+.ingredient-check:active{transform:scale(.99)}
+.cooking-progress-label{font-weight:800;font-size:17px;color:var(--muted)}
+.cooking-recipe-title{font-size:19px;font-weight:700;color:var(--ink);margin-top:14px}
+.cooking-progress{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
+.cooking-dot{width:40px;height:40px;border-radius:999px;background:#efe7db;color:var(--muted);
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
+.cooking-dot.current{outline:3px solid var(--accent);color:var(--ink)}
+.cooking-dot.done{background:var(--vert);color:var(--vert-ink)}
+.cooking-step{padding:32px 26px}
+.cooking-step .when{font-size:54px}
+.cooking-step .step-title{font-size:26px;margin-top:10px}
+.cooking-step .instructions{font-size:22px;line-height:1.55;margin-top:16px}
+.cooking-step.done{opacity:.75}
+.cooking-step.done .when{color:var(--vert-ink)}
+.cooking-done-btn{display:block;width:100%;min-height:60px;margin-top:24px;border:0;
+  border-radius:18px;padding:16px 20px;font:inherit;font-weight:800;font-size:18px;
+  cursor:pointer;background:#efe7db;color:var(--ink)}
+.cooking-done-btn.done{background:var(--vert);color:var(--vert-ink)}
+.cooking-done-btn:active{transform:scale(.99)}
+.cooking-nav{display:flex;gap:12px;margin:18px 0}
+.cooking-nav-btn{flex:1;min-height:62px;font-size:18px;border-radius:18px}
+.cooking-nav-btn:disabled{opacity:.35;cursor:default}
+.cooking-end{font-size:17px}
+.cooking-empty{font-size:19px;line-height:1.55}
+.cooking-wake-btn{width:100%;min-height:56px;font-size:17px;border-radius:16px}
+@media (max-width:380px){.cooking-step .when{font-size:44px}
+  .cooking-step .instructions{font-size:20px}}
+
+/* F02 / W70-01 — Impression et PDF (V0.7.1) : présentation moderne et aérée
    conservée, grandes tuiles pastel et chronologie lisibles, boutons et
    navigation masqués, coupures de pages évitées sur les tuiles et les
    étapes. Fonctions natives du navigateur uniquement. */
