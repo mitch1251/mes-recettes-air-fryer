@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.7.0 PWA (candidate, lot 4B : F04 export individuel JSON, F02 impression/PDF)
+/* MES RECETTES AIR FRYER — V0.7.1 PWA (candidate : W70-01 impression/PDF en PWA installée, P13 navigation rapide)
    Import d’une seule recette JSON (bouton « Importer une recette »,
    prévisualisation, confirmation), strictement distinct de la restauration
    complète du carnet. W60-01 : catégories associées par intitulé exact
@@ -23,7 +23,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 5;
-var APP_VERSION = "V0.7.0 PWA";
+var APP_VERSION = "V0.7.1 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -1032,14 +1032,10 @@ function listSection(title, items) {
   items.forEach(function (p) { html += "<li>" + esc(p) + "</li>"; });
   return html + "</ul></div>";
 }
-function renderRecipe(id) {
-  if (blockWhileImportUncertain()) return;
-  var r = findRecipe(id);
-  if (!r) { renderHome(); return; }
-  collectCurrentSection = null;
-  renderNav();
-  var html = '<button class="back no-print" id="btn-back">‹ Recettes</button>' + noticeHtml() +
-    "<h1>" + esc(r.title) + "</h1>";
+/* Contenu de la fiche, sans boutons ni navigation : partagé par
+   l’écran recette et par la fiche imprimable autonome (W70-01). */
+function recipeContentHtml(r) {
+  var html = "<h1>" + esc(r.title) + "</h1>";
   if (r.subtitle) html += '<p class="subtitle">' + esc(r.subtitle) + "</p>";
   if (recipeCategoryNames(r).length || r.status || r.cookingProgram) {
     html += '<div class="chips">';
@@ -1117,7 +1113,20 @@ function renderRecipe(id) {
         esc(r.nextAdjustments) + "</span></div>";
     html += "</div>";
   }
-  html += '<div class="toolbar no-print">' +
+  return html;
+}
+function renderRecipe(id) {
+  if (blockWhileImportUncertain()) return;
+  var r = findRecipe(id);
+  if (!r) { renderHome(); return; }
+  collectCurrentSection = null;
+  renderNav();
+  var html = '<div class="top-row no-print">' +
+    '<button class="back" id="btn-back">‹ Recettes</button>' +
+    '<button class="actions-jump" id="btn-actions-top" type="button" ' +
+    'aria-label="Aller aux actions en bas de la recette">Actions ↓</button></div>' +
+    noticeHtml() + recipeContentHtml(r);
+  html += '<div class="toolbar no-print" id="recipe-actions">' +
     '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
     '<button class="btn" id="btn-export-recipe">Exporter la recette</button>' +
     '<button class="btn" id="btn-print">Imprimer / PDF</button>' +
@@ -1129,11 +1138,18 @@ function renderRecipe(id) {
   window.scrollTo(0, 0);
   bindUnsavedBanner();
   document.getElementById("btn-back").addEventListener("click", renderHome);
+  document.getElementById("btn-actions-top").addEventListener("click", function () {
+    var actions = document.getElementById("recipe-actions");
+    if (actions && actions.scrollIntoView)
+      actions.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   document.getElementById("btn-edit").addEventListener("click", function () { renderEditHub(r.id); });
   document.getElementById("btn-export-recipe").addEventListener("click", function () {
     exportRecipeJson(r.id);
   });
-  document.getElementById("btn-print").addEventListener("click", printRecipe);
+  document.getElementById("btn-print").addEventListener("click", function () {
+    printRecipe(r.id);
+  });
   document.getElementById("btn-heart").addEventListener("click", function () {
     toggleFavorite(r.id); renderRecipe(r.id);
   });
@@ -1334,8 +1350,8 @@ function renderSettings() {
 }
 
 /* ---------- Export / restauration JSON (W03, W04) ---------- */
-function downloadText(text, filename) {
-  var blob = new Blob([text], { type: "application/json" });
+function downloadText(text, filename, type) {
+  var blob = new Blob([text], { type: type || "application/json" });
   var url = URL.createObjectURL(blob);
   var a = document.createElement("a");
   a.href = url;
@@ -1432,15 +1448,136 @@ function exportRecipeJson(id) {
   downloadText(text, filename);
   return true;
 }
-/* ---------- F02 : impression et PDF natifs (V0.7.0) ----------
-   Fonctions natives du navigateur uniquement ; la feuille de style
-   d’impression (index.html) masque boutons et navigation et conserve
-   grandes tuiles pastel et chronologie. Sur iPhone, l’aperçu
-   d’impression permet aussi l’enregistrement en PDF dans Fichiers. */
-function printRecipe() {
-  if (blockWhileImportUncertain()) return false;
-  window.print();
+/* ---------- F02 / W70-01 : impression et PDF (V0.7.1) ----------
+   Dans Safari et sur ordinateur, window.print() ouvre l’aperçu natif
+   (impression et enregistrement PDF), avec la feuille de style
+   d’impression de index.html. Dans la PWA installée sur l’écran
+   d’accueil iPhone (mode standalone), window.print() peut rester sans
+   aucun effet ni erreur selon la version d’iOS (régression WebKit
+   documentée) : le bouton semblait mort. Dans ce mode, on partage donc
+   une fiche imprimable autonome (document HTML, présentation validée,
+   sans boutons ni navigation) via le partage natif : « Imprimer » ou
+   « Enregistrer dans Fichiers » depuis la feuille de partage, puis
+   impression/PDF depuis Fichiers. Le contenu voyage dans le fichier,
+   donc aucune dépendance au stockage séparé de Safari. Le carnet
+   n’est jamais modifié. */
+var PRINTABLE_CSS =
+  ":root{--bg:#fdf9f3;--card:#fff;--ink:#2f2a26;--muted:#8a7f74;" +
+  "--beige:#f6e7d3;--beige-ink:#7a5a33;--bleu:#ddeaf6;--bleu-ink:#33597a;" +
+  "--vert:#dff0e2;--vert-ink:#33684a;--rose:#fbe3e0;--rose-ink:#8a4438;" +
+  "--accent:#007aff;--radius:24px}" +
+  "*{box-sizing:border-box}html,body{margin:0;padding:0}" +
+  "body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;" +
+  "background:var(--bg);color:var(--ink);line-height:1.5}" +
+  "main{max-width:640px;margin:0 auto;padding:20px 18px 40px}" +
+  "h1{font-size:30px;line-height:1.15;margin:10px 0 4px;letter-spacing:-.02em}" +
+  "h2{font-size:21px;margin:34px 0 14px;letter-spacing:-.01em}" +
+  ".subtitle{color:var(--muted);font-size:16px;margin:0 0 8px}" +
+  ".card{background:var(--card);border-radius:var(--radius);padding:20px;margin:14px 0}" +
+  ".chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}" +
+  ".chip{border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}" +
+  ".chip.beige{background:var(--beige);color:var(--beige-ink)}" +
+  ".chip.bleu{background:var(--bleu);color:var(--bleu-ink)}" +
+  ".chip.vert{background:var(--vert);color:var(--vert-ink)}" +
+  ".chip.rose{background:var(--rose);color:var(--rose-ink)}" +
+  ".tile{border-radius:28px;padding:22px;margin:16px 0}" +
+  ".tile.beige{background:var(--beige)}.tile.bleu{background:var(--bleu)}" +
+  ".tile.vert{background:var(--vert)}.tile.rose{background:var(--rose)}" +
+  ".tile .tile-title{font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75}" +
+  ".tile .mode{font-size:17px;font-weight:600;margin-top:2px}" +
+  ".tile .temp{font-size:64px;font-weight:800;line-height:1.05;letter-spacing:-.03em;margin:8px 0 4px}" +
+  ".tile .temp small{font-size:30px;font-weight:700}" +
+  ".tile .core-temp{display:inline-block;margin-top:6px;padding:6px 14px;border-radius:999px;" +
+  "background:rgba(255,255,255,.65);font-size:17px;font-weight:700}" +
+  ".tile ul{list-style:none;margin:12px 0 0;padding:0}" +
+  ".tile li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;" +
+  "border-top:1px solid rgba(0,0,0,.07);font-size:17px}" +
+  ".tile li .dur{font-weight:800;white-space:nowrap}" +
+  ".step-card{background:var(--card);border-radius:28px;padding:26px 24px;margin:18px 0}" +
+  ".step-card .when{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1.1;color:var(--accent)}" +
+  ".step-card .step-title{font-size:21px;font-weight:700;margin-top:8px}" +
+  ".step-card .instructions{font-size:18px;margin-top:12px}" +
+  ".step-card .instructions p{margin:10px 0}" +
+  "ul.plain{margin:0;padding-left:22px}ul.plain li{margin:8px 0;font-size:17px}" +
+  ".ingredient-group{font-size:17px;margin:18px 0 6px;color:var(--beige-ink)}" +
+  ".ingredient-group:first-child{margin-top:0}" +
+  ".kv{display:flex;justify-content:space-between;gap:16px;padding:10px 0;" +
+  "border-top:1px solid #f0e7d8;font-size:16px}.kv:first-child{border-top:0}" +
+  ".kv .v{font-weight:700;text-align:right}" +
+  ".price-people{font-size:18px;font-weight:700;margin-top:6px}" +
+  ".price-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}" +
+  ".price-cell{min-width:0;background:rgba(255,255,255,.55);border-radius:18px;padding:14px}" +
+  ".price-label{font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.75}" +
+  ".price-amount{font-size:34px;font-weight:800;line-height:1.15;letter-spacing:-.02em;margin-top:4px;white-space:nowrap}" +
+  ".price-note{font-size:14px;font-weight:600;margin-top:12px;opacity:.8}" +
+  "footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}" +
+  "@page{margin:14mm}" +
+  "@media print{html,body{background:#fff}main{max-width:none;margin:0;padding:0}" +
+  "h1{font-size:26px;margin-top:0}" +
+  "h2{font-size:19px;margin:24px 0 10px;break-after:avoid;page-break-after:avoid}" +
+  "h3{break-after:avoid;page-break-after:avoid}" +
+  ".card,.step-card{border:1px solid #eadfcf}" +
+  ".tile,.step-card,.price-tile{break-inside:avoid;page-break-inside:avoid}" +
+  ".tile,.chip,.core-temp,.price-cell,.step-card .when" +
+  "{-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+  ".tile .temp{font-size:48px}.tile .temp small{font-size:24px}" +
+  ".step-card{padding:18px 20px;margin:14px 0}.step-card .when{font-size:32px}" +
+  ".step-card .instructions{font-size:16px}.price-amount{font-size:28px}" +
+  "ul.plain li{font-size:15px}.subtitle{font-size:15px}footer{display:none}}";
+function printableRecipeHtml(r) {
+  return "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n" +
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
+    "<title>" + esc(r.title) + "</title>\n<style>" + PRINTABLE_CSS + "</style>\n" +
+    "</head>\n<body>\n<main>\n" + recipeContentHtml(r) +
+    "\n<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>\n" +
+    "</main>\n</body>\n</html>\n";
+}
+function recipePrintFilename(r) {
+  return recipeExportFilename(r).replace(/\.json$/, "") + "-fiche.html";
+}
+function isStandaloneApp() {
+  try {
+    if (typeof navigator !== "undefined" && navigator.standalone) return true;
+    return !!(window.matchMedia &&
+      window.matchMedia("(display-mode: standalone)").matches);
+  } catch (e) { return false; }
+}
+function sharePrintableRecipe(r) {
+  var text = printableRecipeHtml(r);
+  var filename = recipePrintFilename(r);
+  try {
+    if (typeof navigator !== "undefined" && navigator.share &&
+        typeof File !== "undefined") {
+      var file = new File([text], filename, { type: "text/html" });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        var shared = navigator.share({ files: [file], title: r.title });
+        if (shared && shared.catch)
+          shared.catch(function (e) {
+            if (!e || e.name !== "AbortError")
+              downloadText(text, filename, "text/html");
+          });
+        return true;
+      }
+    }
+  } catch (e) { /* partage indisponible : repli sur le téléchargement */ }
+  downloadText(text, filename, "text/html");
+  notice = { type: "ok", text: "Fiche imprimable préparée (" + filename + "). " +
+    "Ouvre-la depuis Fichiers, puis Partager → Imprimer pour imprimer " +
+    "ou enregistrer en PDF." };
+  renderRecipe(r.id);
   return true;
+}
+function printRecipe(id) {
+  if (blockWhileImportUncertain()) return false;
+  var r = findRecipe(id);
+  if (!r) return false;
+  if (isStandaloneApp()) return sharePrintableRecipe(r);
+  try {
+    window.print();
+    return true;
+  } catch (e) {
+    return sharePrintableRecipe(r);
+  }
 }
 
 /* Restauration : validation complète, confirmation explicite avec les nombres,

@@ -72,6 +72,11 @@ ul.plain{margin:0;padding-left:22px} ul.plain li{margin:8px 0;font-size:17px}
 .import-recipe-btn{display:block;width:100%;min-height:54px;margin:0 0 18px;background:#fff;color:var(--accent);border:2px solid #f0dfc8;border-radius:18px;padding:15px 20px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
 .import-recipe-btn:active{transform:scale(.99)}
 .back{background:none;border:0;font:inherit;font-weight:700;color:var(--accent);font-size:17px;padding:6px 0;cursor:pointer}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.actions-jump{flex:none;min-height:44px;border:0;border-radius:999px;padding:10px 16px;
+  font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:#efe7db;color:var(--ink)}
+.actions-jump:active{transform:scale(.98)}
+.toolbar{scroll-margin-top:16px}
 .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(255,255,255,.94);
   border-top:1px solid #eadfcf;padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(10px)}
 .bottom-nav .inner{max-width:640px;margin:0 auto;display:flex}
@@ -132,7 +137,7 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
 .price-note{font-size:14px;font-weight:600;margin-top:12px;opacity:.8}
 @media (max-width:360px){.price-grid{grid-template-columns:1fr}.price-amount{font-size:32px}}
 
-/* F02 — Impression et PDF (V0.7.0) : présentation moderne et aérée
+/* F02 / W70-01 — Impression et PDF (V0.7.1) : présentation moderne et aérée
    conservée, grandes tuiles pastel et chronologie lisibles, boutons et
    navigation masqués, coupures de pages évitées sur les tuiles et les
    étapes. Fonctions natives du navigateur uniquement. */
