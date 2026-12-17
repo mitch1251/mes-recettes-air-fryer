@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.6.2 PWA (candidate, correctif W60-02 résiduel)
+/* MES RECETTES AIR FRYER — V0.7.0 PWA (candidate, lot 4B : F04 export individuel JSON, F02 impression/PDF)
    Import d’une seule recette JSON (bouton « Importer une recette »,
    prévisualisation, confirmation), strictement distinct de la restauration
    complète du carnet. W60-01 : catégories associées par intitulé exact
@@ -23,7 +23,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 5;
-var APP_VERSION = "V0.6.2 PWA";
+var APP_VERSION = "V0.7.0 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -1038,7 +1038,7 @@ function renderRecipe(id) {
   if (!r) { renderHome(); return; }
   collectCurrentSection = null;
   renderNav();
-  var html = '<button class="back" id="btn-back">‹ Recettes</button>' + noticeHtml() +
+  var html = '<button class="back no-print" id="btn-back">‹ Recettes</button>' + noticeHtml() +
     "<h1>" + esc(r.title) + "</h1>";
   if (r.subtitle) html += '<p class="subtitle">' + esc(r.subtitle) + "</p>";
   if (recipeCategoryNames(r).length || r.status || r.cookingProgram) {
@@ -1117,8 +1117,10 @@ function renderRecipe(id) {
         esc(r.nextAdjustments) + "</span></div>";
     html += "</div>";
   }
-  html += '<div class="toolbar">' +
+  html += '<div class="toolbar no-print">' +
     '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
+    '<button class="btn" id="btn-export-recipe">Exporter la recette</button>' +
+    '<button class="btn" id="btn-print">Imprimer / PDF</button>' +
     '<button class="btn" id="btn-duplicate">Dupliquer</button>' +
     '<button class="btn" id="btn-heart">' + (r.favorite ? "♥ Favorite" : "♡ Ajouter aux favoris") + "</button>" +
     '<button class="btn danger" id="btn-trash">Placer dans la corbeille</button></div>' +
@@ -1128,6 +1130,10 @@ function renderRecipe(id) {
   bindUnsavedBanner();
   document.getElementById("btn-back").addEventListener("click", renderHome);
   document.getElementById("btn-edit").addEventListener("click", function () { renderEditHub(r.id); });
+  document.getElementById("btn-export-recipe").addEventListener("click", function () {
+    exportRecipeJson(r.id);
+  });
+  document.getElementById("btn-print").addEventListener("click", printRecipe);
   document.getElementById("btn-heart").addEventListener("click", function () {
     toggleFavorite(r.id); renderRecipe(r.id);
   });
@@ -1347,6 +1353,94 @@ function exportJson(source, baseName) {
     null, 2
   );
   downloadText(payload, baseName + "-" + new Date().toISOString().slice(0, 10) + ".json");
+}
+
+/* ---------- F04 : export individuel JSON (V0.7.0) ----------
+   Même enveloppe et mêmes champs que le modèle officiel, donc
+   réimportable tel quel par l’import individuel existant.
+   Catégories par intitulé uniquement, jamais d’identifiants (W60-01) ;
+   aucun identifiant de recette ni de tuile dans le fichier : la
+   réimportation attribue un nouvel identifiant et force le statut
+   « À tester », comme pour tout import. L’export ne modifie jamais le
+   carnet : aucune écriture, aucun statut ni date touchés. */
+function recipeExportPayload(r) {
+  return {
+    format: RECIPE_FORMAT,
+    version: RECIPE_FORMAT_VERSION,
+    recipe: {
+      title: r.title,
+      subtitle: r.subtitle || "",
+      categories: recipeCategoryNames(r),
+      cookingProgram: r.cookingProgram || null,
+      favorite: r.favorite === true,
+      ingredients: (r.ingredients || []).slice(),
+      preparation: (r.preparation || []).slice(),
+      tiles: (r.tiles || []).map(function (t) {
+        return {
+          kind: t.kind,
+          title: t.title,
+          mode: t.mode || "",
+          temp: t.temp || "",
+          coreFood: t.coreFood || "",
+          coreTemp: t.coreTemp || "",
+          lines: (t.lines || []).map(function (l) {
+            return { label: l.label || "", value: l.value || "" };
+          })
+        };
+      }),
+      timeline: (r.timeline || []).map(function (step) {
+        return { time: step.time || "", title: step.title || "", text: step.text || "" };
+      }),
+      vigilance: (r.vigilance || []).slice(),
+      observations: (r.observations || []).slice(),
+      servings: r.servings === undefined ? null : r.servings,
+      status: r.status || null,
+      lastTried: r.lastTried || null,
+      nextAdjustments: r.nextAdjustments || "",
+      totalCost: r.totalCost === undefined ? null : r.totalCost
+    }
+  };
+}
+function recipeExportFilename(r) {
+  var slug = normalizeText(r.title || "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)
+    .replace(/-+$/g, "");
+  return (slug || "recette") + ".json";
+}
+function exportRecipeJson(id) {
+  if (blockWhileImportUncertain()) return false;
+  var r = findRecipe(id);
+  if (!r) return false;
+  var text = JSON.stringify(recipeExportPayload(r), null, 2) + "\n";
+  var filename = recipeExportFilename(r);
+  /* iPhone : le partage natif propose « Enregistrer dans Fichiers »
+     (iCloud compris). À défaut, téléchargement classique du fichier. */
+  try {
+    if (typeof navigator !== "undefined" && navigator.share &&
+        typeof File !== "undefined") {
+      var file = new File([text], filename, { type: "application/json" });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        var shared = navigator.share({ files: [file], title: r.title });
+        if (shared && shared.catch)
+          shared.catch(function (e) {
+            if (!e || e.name !== "AbortError") downloadText(text, filename);
+          });
+        return true;
+      }
+    }
+  } catch (e) { /* partage indisponible : repli sur le téléchargement */ }
+  downloadText(text, filename);
+  return true;
+}
+/* ---------- F02 : impression et PDF natifs (V0.7.0) ----------
+   Fonctions natives du navigateur uniquement ; la feuille de style
+   d’impression (index.html) masque boutons et navigation et conserve
+   grandes tuiles pastel et chronologie. Sur iPhone, l’aperçu
+   d’impression permet aussi l’enregistrement en PDF dans Fichiers. */
+function printRecipe() {
+  if (blockWhileImportUncertain()) return false;
+  window.print();
+  return true;
 }
 
 /* Restauration : validation complète, confirmation explicite avec les nombres,
