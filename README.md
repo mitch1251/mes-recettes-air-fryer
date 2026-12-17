@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.8.1 PWA (candidate corrective lot 5)
+# MES RECETTES AIR FRYER — V0.9.2 PWA (corrective lot 6)
 
 Mon carnet personnel de recettes.
 
@@ -7,43 +7,74 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Candidate corrective V0.8.1, base exclusive candidate V0.8.0
-(lot 5 mode cuisine, quatre fonctionnalités B04/D02/D03/D08).
-Uniquement deux anomalies corrigées : W80-01, cocher ou décocher un
-ingrédient conserve la position de défilement, sans retour en haut de
-la fiche ; W80-02, demandes simultanées de maintien de l’écran
-allumé empêchées et libération garantie à chaque sortie du mode
-cuisine, même lorsqu’une demande est encore en cours. Réserve
-concernant l’impression acceptée — impression et génération PDF
-maintenues au parking, sans retouche hors non-régression.
+Candidate corrective V0.9.2, base exclusive candidate V0.9.1 (lot 6 :
+A09 notation personnelle et G01 liste de courses, base V0.8.1 publiée et
+officiellement validée par Michel). Un seul correctif et rien d’autre :
+le résiduel W90-01 concernant les exports. Si le carnet original n’a pas
+pu être lu au démarrage, les écritures depuis les données provisoires
+étaient déjà bloquées (V0.9.1) ; désormais tout export du carnet courant
+ou d’une recette — sauvegarde JSON complète, export individuel, fiche
+imprimable partagée ou aperçu d’impression — exige aussi une relecture
+réussie et l’adoption du véritable carnet, sans rejeu automatique de
+l’export tenté : jamais de sauvegarde provisoire ou incomplète présentée
+comme fiable. L’export brut de récupération et l’export des véritables
+sauvegardes de sécurité, qui exportent des données réelles déjà
+préservées, restent disponibles tels quels.
+Impression et génération PDF maintenues au parking, sans retouche hors
+non-régression. Aucune autre évolution fonctionnelle avant la V1.0.0.
 
-- **B04 — Ingrédients à cocher** : grande case tactile devant chaque
-  ingrédient sur la fiche, groupes d’ingrédients conservés. Cocher ne
-  modifie ni les quantités ni la recette originale : les coches vivent
-  uniquement pendant la session, tant qu’on reste sur la fiche, et
-  repartent à zéro quand on la quitte. Rien n’est enregistré.
-- **D02 — Mode étape par étape** : bouton « Mode cuisine » en haut de
-  chaque fiche, une seule grande étape de la chronologie à la fois,
-  progression claire (« Étape 2 sur 7 » et repères), boutons
-  Précédent et Suivant grands et accessibles, sortie facile à tout
-  moment vers la fiche. Recette sans chronologie : message simple,
-  aucun blocage.
-- **D03 — Actions à cocher** : chaque étape peut être marquée comme
-  terminée, distinction visuelle claire, coches conservées pendant la
-  session de cuisine uniquement, jamais enregistrées dans la recette.
-- **D08 — Maintien de l’écran allumé** : option facultative, uniquement
-  pendant le mode cuisine, via la capacité native de l’iPhone
-  (Wake Lock) quand elle est disponible ; libération à la sortie du
-  mode ; si la fonction est indisponible ou refusée, le mode cuisine
-  reste pleinement utilisable.
+- **A09 — Notation personnelle** : notation facultative de 1 à 5 étoiles
+  sur chaque fiche, présentation tactile et discrète. Toucher une étoile
+  attribue ou modifie la note ; réappuyer sur l’étoile courante la retire.
+  La note s’affiche sur la fiche et sur la carte de la recette. Aucune note
+  n’est attribuée automatiquement — recettes existantes, nouvelles,
+  dupliquées et importées sans note restent sans note — et la notation est
+  indépendante du statut À tester/Testée/Validée. Elle est conservée lors
+  des modifications, de la mise en corbeille et de la restauration, et
+  incluse dans la sauvegarde JSON complète comme dans l’export individuel.
+- **G01 — Liste de courses** : bouton « Liste de courses » sur chaque
+  fiche, liste générée à partir des ingrédients de cette recette
+  uniquement. Quantités libres et groupes d’ingrédients conservés tels
+  quels, grandes cases à cocher tactiles. « Copier les achats restants »
+  copie uniquement les articles non cochés, en texte simple avec les
+  groupes encore concernés ; si la copie automatique est indisponible,
+  la liste est affichée sélectionnée pour copie manuelle. Cocher ne
+  modifie jamais la recette originale ni le carnet : les coches vivent
+  pendant la session seulement et repartent à zéro après avoir quitté
+  la fiche. Recette sans ingrédients : message simple, aucun blocage.
 
-Aucun chronomètre ni alerte sonore, aucun recalcul automatique de la
-chronologie, aucune modification du format de données 5, aucune
-migration, aucune nouvelle dépendance, fonctionnement hors connexion
-conservé. Import et export JSON intégralement préservés.
+Anti-usine-à-gaz : aucune gestion des stocks, aucun catalogue de produits,
+aucun regroupement de plusieurs recettes, aucun recalcul des quantités ni
+des prix, aucune nouvelle dépendance, fonctionnement hors connexion et
+identité graphique existante conservés.
 
-Import individuel JSON (V0.6.0, correctifs W60-01 à W60-03 et réserve
-W60-02 en V0.6.1/V0.6.2) : bouton « Importer une recette » sous
+## Format de données 6 et retour arrière
+
+La notation ajoute le champ `rating` (vide, ou entier de 1 à 5) à chaque
+recette. Le validateur strict refusant les champs inconnus, le carnet passe
+au **format 6** par le mécanisme de migration sécurisée existant :
+préservation préalable du carnet original dans la sauvegarde de sécurité,
+validation des données migrées, blocage des écritures en cas d’échec ou
+d’incertitude, aucune perte silencieuse, aucune note inventée pendant la
+migration. Les anciennes sauvegardes aux formats 1 à 5 restent acceptées
+en restauration et migrées de la même façon. L’import individuel JSON
+accepte le champ facultatif `rating` ; les anciens fichiers sans note
+restent importables, avec le statut « À tester » forcé comme avant.
+
+Retour arrière vers la V0.8.1 publiée : elle ne sait pas lire le format 6
+et affichera l’écran de récupération sans écraser les données. Pour
+revenir réellement en arrière, restaurer la sauvegarde pré-migration au
+format 5 (sauvegarde de sécurité ou sauvegarde JSON exportée avant la
+mise à jour) : les recettes sont préservées, mais les notes saisies
+depuis la V0.9.0/V0.9.1/V0.9.2 — et toute modification postérieure à cette sauvegarde —
+seront perdues. Penser donc à exporter une sauvegarde JSON avant la
+première ouverture de la V0.9.0/V0.9.1/V0.9.2.
+
+Mode cuisine du lot 5 intégralement préservé : ingrédients et étapes à
+cocher en session, mode étape par étape, maintien facultatif de l’écran
+allumé pendant le mode cuisine uniquement.
+
+Import individuel JSON : bouton « Importer une recette » sous
 « Nouvelle recette », sélection depuis Fichiers ou iCloud,
 prévisualisation simple, confirmation, puis ouverture de la recette
 importée avec le statut « À tester ». Catégories associées par intitulé
@@ -65,12 +96,11 @@ ChatGPT) sans intervention de MUSE :
 Assistance à la cuisson du lot 3 conservée : programmation facultative des
 cuissons (information seulement), température cible à cœur facultative par
 tuile, contrôles élémentaires C10/W50-01 sur les champs structurés, durées
-libres toujours préservées. Architecture et format de données 5 inchangés,
-aucune migration, aucune dépendance supplémentaire, aucune refonte, aucun
-serveur, aucune intelligence artificielle embarquée, aucun import multiple.
-Fonctionnement hors connexion. Lot 6 suspendu. Préparée sur une
-branche distincte ; publication uniquement après contre-recette indépendante
-et autorisation de Michel.
+libres toujours préservées. Aucune refonte, aucun serveur, aucune
+intelligence artificielle embarquée, aucun import multiple.
+Fonctionnement hors connexion. Préparée sur une branche distincte ;
+publication uniquement après contre-recette indépendante et autorisation
+explicite de Michel.
 
 Aucun serveur de données, aucun compte utilisateur : les recettes vivent dans
 le stockage local de l’appareil.

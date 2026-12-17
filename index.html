@@ -181,6 +181,22 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
 @media (max-width:380px){.cooking-step .when{font-size:44px}
   .cooking-step .instructions{font-size:20px}}
 
+/* Lot 6 — A09 notation personnelle et G01 liste de courses :
+   étoiles tactiles discrètes, grandes cases, aucune surcharge. */
+.rating-display{margin-top:8px;font-size:20px;letter-spacing:2px;color:#d99a16;line-height:1.2}
+.rating-display .rating-count{margin-left:8px;font-size:14px;font-weight:700;letter-spacing:0;color:var(--muted)}
+.rating-card{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;margin:16px 0 4px}
+.rating-label{font-size:16px;font-weight:800;color:var(--beige-ink)}
+.rating-stars{display:flex;gap:2px}
+.rating-star{width:48px;height:48px;min-width:48px;min-height:48px;border:0;border-radius:14px;
+  background:none;cursor:pointer;font:inherit;font-size:32px;line-height:1;color:#d8c6a8;padding:4px}
+.rating-star.active{color:#d99a16}
+.rating-star:active{transform:scale(.94)}
+.rating-status{flex:1 1 100%;color:var(--muted);font-size:14px}
+.shopping-remaining{font-size:18px;font-weight:800;margin:14px 0 4px}
+.shopping-copy-status{font-size:16px;font-weight:700;color:var(--vert-ink);min-height:24px;margin:10px 0}
+#shopping-copy-fallback{min-height:180px;margin:10px 0}
+
 /* F02 / W70-01 — Impression et PDF (V0.7.1) : présentation moderne et aérée
    conservée, grandes tuiles pastel et chronologie lisibles, boutons et
    navigation masqués, coupures de pages évitées sur les tuiles et les
@@ -190,7 +206,7 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
   html,body{overflow:visible;background:#fff}
   body{padding:0}
   main{max-width:none;margin:0;padding:0}
-  .bottom-nav,.toolbar,.back,.notice,footer,button,.no-print{display:none !important}
+  .bottom-nav,.toolbar,.back,.notice,footer,button,.no-print,.rating-card,.shopping-copy-status,#shopping-copy-fallback{display:none !important}
   h1{font-size:26px;margin-top:0}
   h2{font-size:19px;margin:24px 0 10px;break-after:avoid;page-break-after:avoid}
   h3{break-after:avoid;page-break-after:avoid}
