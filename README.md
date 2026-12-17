@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.9.0 PWA (candidate lot 6)
+# MES RECETTES AIR FRYER — V0.9.1 PWA (corrective lot 6)
 
 Mon carnet personnel de recettes.
 
@@ -7,11 +7,16 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Candidate V0.9.0, base exclusive V0.8.1 publiée et officiellement validée
-par Michel (lot 5 mode cuisine). Lot 6, deux fonctionnalités et rien d’autre :
-A09 notation personnelle et G01 liste de courses. Impression et génération
-PDF maintenues au parking, sans retouche hors non-régression. Aucune autre
-évolution fonctionnelle avant la V1.0.0.
+Candidate corrective V0.9.1, base exclusive candidate V0.9.0 (lot 6 :
+A09 notation personnelle et G01 liste de courses, base V0.8.1 publiée et
+officiellement validée par Michel). Deux correctifs et rien d’autre :
+W90-01, si le carnet original n’a pas pu être lu au démarrage, toutes les
+écritures depuis les données provisoires sont bloquées jusqu’à une
+relecture réussie et l’adoption du véritable carnet, sans rejeu
+automatique de l’action tentée ; W90-02, le texte de secours de la liste
+de courses est masqué dès qu’une coche change, jamais obsolète.
+Impression et génération PDF maintenues au parking, sans retouche hors
+non-régression. Aucune autre évolution fonctionnelle avant la V1.0.0.
 
 - **A09 — Notation personnelle** : notation facultative de 1 à 5 étoiles
   sur chaque fiche, présentation tactile et discrète. Toucher une étoile
@@ -56,9 +61,9 @@ et affichera l’écran de récupération sans écraser les données. Pour
 revenir réellement en arrière, restaurer la sauvegarde pré-migration au
 format 5 (sauvegarde de sécurité ou sauvegarde JSON exportée avant la
 mise à jour) : les recettes sont préservées, mais les notes saisies
-depuis la V0.9.0 — et toute modification postérieure à cette sauvegarde —
+depuis la V0.9.0/V0.9.1 — et toute modification postérieure à cette sauvegarde —
 seront perdues. Penser donc à exporter une sauvegarde JSON avant la
-première ouverture de la V0.9.0.
+première ouverture de la V0.9.0/V0.9.1.
 
 Mode cuisine du lot 5 intégralement préservé : ingrédients et étapes à
 cocher en session, mode étape par étape, maintien facultatif de l’écran

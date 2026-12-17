@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.9.0 PWA (candidate lot 6 : A09 notation
+/* MES RECETTES AIR FRYER — V0.9.1 PWA (candidate lot 6 : A09 notation
    personnelle 1 à 5 étoiles, G01 liste de courses par recette)
    Notation facultative, jamais automatique, indépendante du statut ;
    liste de courses en session seulement (jamais enregistrée, recette
@@ -16,7 +16,13 @@
    navigation et écritures concurrentes sont bloquées sur la
    prévisualisation, pour ne pas écraser la recette importée.
    W60-03 : import bloqué tant que le carnet original n’a pas
-   été relu avec succès. Assistance à la cuisson C04/C06/C10 conservée.
+   été relu avec succès. W90-01 : même exigence pour TOUTES les
+   écritures (notation, favoris, enregistrement, catégories,
+   corbeille, restauration, sauvegarde de sécurité) — tant que le
+   carnet original n’a pas été relu et adopté, rien ne s’écrit
+   depuis les données provisoires, et l’action tentée n’est jamais
+   rejouée automatiquement. W90-02 : le texte de secours de la
+   liste de courses est masqué dès qu’une coche change. Assistance à la cuisson C04/C06/C10 conservée.
    Format de données 6 : le champ rating (note, null ou entier 1 à 5)
    est explicite, car le validateur strict refuse les champs inconnus —
    un carnet enrichi déclaré au format 5 serait illisible par la V0.8.1
@@ -30,7 +36,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V0.9.0 PWA";
+var APP_VERSION = "V0.9.1 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -507,7 +513,24 @@ function storageSet(key, value) {
       error: new Error("La relecture après écriture ne correspond pas aux données enregistrées.") };
   return { ok: true };
 }
+function originalNotebookUnread() {
+  /* W90-01 : lecture du carnet original échouée au démarrage
+     (stockage inaccessible) et données provisoires affichées.
+     notebookReadable/state sont déclarés plus bas ; pendant le
+     premier loadState(), state n’existe pas encore et la migration
+     sécurisée comme le premier enregistrement restent possibles. */
+  return !notebookLoading && !notebookReadable &&
+    typeof state !== "undefined" &&
+    !!state && state.status === "unavailable";
+}
 function saveData(data) {
+  /* W90-01 filet central : tant que le carnet original n’a pas été
+     relu et adopté, aucune écriture du carnet ne part des données
+     provisoires — même si setItem répondait alors que la lecture
+     échoue, ce qui écraserait le vrai carnet avant l’erreur. */
+  if (originalNotebookUnread())
+    return { ok: false, phase: "write", error: new Error(
+      "carnet original non relu : écriture bloquée pour ne rien écraser depuis les données provisoires") };
   /* W60-02 résiduel : tant que l’écriture d’un import est incertaine
      (pendingImport.writeUncertain), aucune autre écriture du carnet ne
      doit partir de l’ancien carnet en mémoire et écraser la recette
@@ -526,6 +549,7 @@ function saveData(data) {
 }
 function retryMigration() {
   if (blockWhileImportUncertain()) return false;
+  if (blockUntilOriginalNotebookReread()) return false;
   if (!migrationBlocked) return true;
   var preserved = storageSet(SAFETY_KEY, JSON.stringify({
     savedAt: new Date().toISOString(), raw: state.raw
@@ -549,7 +573,15 @@ function retryMigration() {
   notice = { type: "ok", text: "Migration sécurisée réussie : carnet original sauvegardé, carnet migré enregistré." };
   return true;
 }
+var notebookLoading = false; /* W90-01 : pendant loadState(), les
+   écritures partent du carnet réellement lu (premier enregistrement,
+   migration sécurisée après préservation), jamais du provisoire. */
 function loadState() {
+  notebookLoading = true;
+  try { return loadStateInner(); }
+  finally { notebookLoading = false; }
+}
+function loadStateInner() {
   var got = storageGet(STORAGE_KEY);
   if (!got.ok)
     return { status: "unavailable", data: clone(SEED), raw: null,
@@ -625,7 +657,57 @@ function blockWhileImportUncertain() {
   renderImportPreview();
   return true;
 }
-var state = loadState();
+/* W90-01 : exiger une relecture réussie et l’adoption du véritable
+   carnet avant de réautoriser les écritures. L’action tentée sur les
+   données provisoires est bloquée et JAMAIS rejouée automatiquement :
+   Michel refait son geste sur le vrai carnet. Carnet corrompu relu :
+   écran de récupération existant, restauration/réinitialisation
+   explicites préservées, rien écrasé avant. Format ancien relu :
+   migration sécurisée existante sur le vrai original. */
+function blockUntilOriginalNotebookReread() {
+  if (!originalNotebookUnread()) return false;
+  var fresh = loadState();
+  draft = null; draftIsNew = false; draftDirty = false;
+  pendingImport = null;
+  endCookingSession();
+  endShoppingSession();
+  if (fresh.status === "ok" || fresh.status === "first") {
+    state = fresh;
+    data = fresh.data;
+    notebookReadable = true;
+    unsavedChanges = false;
+    notice = { type: "err", text: "Action bloquée et non rejouée : ton " +
+      "carnet original n’avait pas pu être lu au démarrage. Il vient " +
+      "d’être relu et adopté ci-dessous ; refais ton geste sur ton " +
+      "vrai carnet. Rien n’a été écrasé." };
+    currentTab = "recettes";
+    renderHome();
+    return true;
+  }
+  if (fresh.status === "corrupt") {
+    state = fresh;
+    data = null;
+    notebookReadable = false;
+    notice = { type: "err", text: "Action bloquée et non rejouée : la " +
+      "relecture montre des données illisibles sur cet appareil. " +
+      "Rien n’a été écrasé ; utilise l’écran de récupération." };
+    renderRecovery();
+    return true;
+  }
+  state = fresh;
+  data = fresh.data;
+  notebookReadable = false;
+  notice = { type: "err", text: "Action bloquée : ton carnet original " +
+    "n’a toujours pas pu être relu sur cet appareil. Les données " +
+    "affichées sont provisoires et aucune écriture n’est autorisée " +
+    "depuis elles, pour ne rien écraser. Réessaie quand le stockage " +
+    "redevient accessible." };
+  currentTab = "recettes";
+  renderHome();
+  return true;
+}
+var state = null;
+state = loadState();
 var data = state.data;
 notebookReadable = state.status === "ok" || state.status === "first";
 var notice = null;
@@ -798,6 +880,8 @@ function visibleRecipes() {
    les tests fonctionnels exercent ces mêmes fonctions. */
 function saveDraft() {
   if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
+  if (blockUntilOriginalNotebookReread())
+    return { ok: false, error: "carnet-non-relu" };
   if (!draft.title.trim()) return { ok: false, error: "titre-manquant" };
   var untitled = draft.tiles.filter(function (t) {
     return !t.title.trim() && (t.mode.trim() || t.temp.trim() ||
@@ -840,6 +924,7 @@ function saveDraft() {
   return { ok: saved, error: saved ? null : "ecriture", id: cleanDraft.id };
 }
 function duplicateDraft(id) {
+  if (blockUntilOriginalNotebookReread()) return null;
   var r = findRecipe(id);
   if (!r) return null;
   draft = clone(r);
@@ -855,6 +940,7 @@ function duplicateDraft(id) {
 }
 function trashRecipe(id) {
   if (blockWhileImportUncertain()) return false;
+  if (blockUntilOriginalNotebookReread()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   data.recipes = data.recipes.filter(function (x) { return x.id !== id; });
@@ -863,6 +949,7 @@ function trashRecipe(id) {
 }
 function restoreFromTrash(id) {
   if (blockWhileImportUncertain()) return false;
+  if (blockUntilOriginalNotebookReread()) return false;
   var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
   if (!entry) return false;
   if (data.recipes.some(function (r) { return r.id === id; })) return false;
@@ -872,11 +959,14 @@ function restoreFromTrash(id) {
 }
 function deleteFromTrash(id) {
   if (blockWhileImportUncertain()) return false;
+  if (blockUntilOriginalNotebookReread()) return false;
   data.trash = data.trash.filter(function (e) { return e.recipe.id !== id; });
   return persistOrWarn("Recette supprimée définitivement.");
 }
 function addCategory(name) {
   if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
+  if (blockUntilOriginalNotebookReread())
+    return { ok: false, error: "carnet-non-relu" };
   name = String(name || "").trim();
   if (!name) return { ok: false, error: "vide" };
   if (data.categories.some(function (c) { return c.name.trim().toLowerCase() === name.toLowerCase(); }))
@@ -886,6 +976,8 @@ function addCategory(name) {
 }
 function renameCategory(id, name) {
   if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
+  if (blockUntilOriginalNotebookReread())
+    return { ok: false, error: "carnet-non-relu" };
   name = String(name || "").trim();
   if (!name) return { ok: false, error: "vide" };
   if (data.categories.some(function (c) {
@@ -898,6 +990,7 @@ function renameCategory(id, name) {
 }
 function removeCategory(id) {
   if (blockWhileImportUncertain()) return false;
+  if (blockUntilOriginalNotebookReread()) return false;
   data.categories = data.categories.filter(function (c) { return c.id !== id; });
   data.recipes.forEach(function (r) {
     r.categoryIds = (r.categoryIds || []).filter(function (x) { return x !== id; });
@@ -909,11 +1002,12 @@ function removeCategory(id) {
   return persistOrWarn("Catégorie retirée, recettes conservées.");
 }
 function toggleFavorite(id) {
-  if (blockWhileImportUncertain()) return;
+  if (blockWhileImportUncertain()) return false;
+  if (blockUntilOriginalNotebookReread()) return false;
   var r = findRecipe(id);
-  if (!r) return;
+  if (!r) return false;
   r.favorite = !r.favorite;
-  persistOrWarn(r.favorite ? "Recette ajoutée aux favoris." : "Recette retirée des favoris.");
+  return persistOrWarn(r.favorite ? "Recette ajoutée aux favoris." : "Recette retirée des favoris.");
 }
 /* ---------- Lot 6 : A09 notation personnelle ----------
    Note facultative de 1 à 5 étoiles, jamais attribuée automatiquement,
@@ -934,6 +1028,7 @@ function ratingDisplayHtml(r) {
 }
 function setRecipeRating(id, rating) {
   if (blockWhileImportUncertain()) return false;
+  if (blockUntilOriginalNotebookReread()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   if (rating !== null &&
@@ -967,12 +1062,14 @@ function bindUnsavedBanner() {
   var retryMigrationBtn = document.getElementById("btn-retry-migration");
   if (retryMigrationBtn) retryMigrationBtn.addEventListener("click", function () {
     if (blockWhileImportUncertain()) return;
+    if (blockUntilOriginalNotebookReread()) return;
     retryMigration();
     renderHome();
   });
   var retry = document.getElementById("btn-retry-save");
   if (retry) retry.addEventListener("click", function () {
     if (blockWhileImportUncertain()) return;
+    if (blockUntilOriginalNotebookReread()) return;
     if (persistOrWarn("Modifications enregistrées sur cet appareil.")) renderHome();
     else renderSettings();
   });
@@ -1011,6 +1108,7 @@ function findRecipe(id) {
   return null;
 }
 function persistOrWarn(successText) {
+  if (blockUntilOriginalNotebookReread()) return false;
   var res = saveData(data);
   if (res.ok) {
     unsavedChanges = false;
@@ -1057,6 +1155,9 @@ function renderRecovery() {
     fileInput.value = "";
   });
   document.getElementById("btn-reset").addEventListener("click", function () {
+    /* W90-01 : réinitialisation seulement depuis un carnet corrompu
+       relu, jamais depuis des données provisoires. */
+    if (blockUntilOriginalNotebookReread()) return;
     if (!window.confirm("Réinitialiser le carnet ? Les données illisibles actuelles seront remplacées par la recette initiale. Pense à exporter les données brutes avant, si tu veux pouvoir les récupérer."))
       return;
     var preserved = storageSet(SAFETY_KEY, JSON.stringify({
@@ -1171,6 +1272,7 @@ function renderHome() {
   Array.prototype.forEach.call(app.querySelectorAll("[data-heart]"), function (el) {
     el.addEventListener("click", function (e) {
       e.stopPropagation();
+      if (blockUntilOriginalNotebookReread()) return;
       toggleFavorite(el.getAttribute("data-heart"));
       renderHome();
     });
@@ -1437,12 +1539,14 @@ function renderRecipe(id) {
     printRecipe(r.id);
   });
   document.getElementById("btn-heart").addEventListener("click", function () {
+    if (blockUntilOriginalNotebookReread()) return;
     toggleFavorite(r.id); renderRecipe(r.id);
   });
   document.getElementById("btn-duplicate").addEventListener("click", function () {
     if (duplicateDraft(r.id)) renderEditHub(draft.id);
   });
   document.getElementById("btn-trash").addEventListener("click", function () {
+    if (blockUntilOriginalNotebookReread()) return;
     if (!window.confirm("Placer « " + r.title + " » dans la corbeille ? Elle pourra être restaurée depuis les Réglages."))
       return;
     trashRecipe(r.id);
@@ -1491,11 +1595,27 @@ function copyShoppingRemaining(r) {
   var status = document.getElementById("shopping-copy-status");
   var fallback = document.getElementById("shopping-copy-fallback");
   if (!text) {
+    /* W90-02 : aucun texte de secours périmé quand tout est coché. */
+    if (fallback) { fallback.classList.add("hidden"); fallback.value = ""; }
     if (status) status.textContent =
       "Tout est coché : aucun achat restant à copier.";
     return Promise.resolve(false);
   }
+  /* W90-02 : si les coches changent pendant la copie asynchrone, le
+     résultat (succès ou secours) ne doit pas réafficher un texte
+     devenu obsolète. */
+  function stillCurrent() {
+    return shoppingRemainingText(r, session.checked) === text;
+  }
+  function staleCopy() {
+    if (fallback) { fallback.classList.add("hidden"); fallback.value = ""; }
+    if (status) status.textContent = shoppingRemainingText(r, session.checked)
+      ? "Liste modifiée : les achats restants ont changé, copie-les à nouveau."
+      : "Tout est coché : aucun achat restant à copier.";
+    return false;
+  }
   function showFallback() {
+    if (!stillCurrent()) return staleCopy();
     if (fallback) {
       fallback.classList.remove("hidden");
       fallback.value = text;
@@ -1511,7 +1631,8 @@ function copyShoppingRemaining(r) {
     if (typeof navigator !== "undefined" && navigator.clipboard &&
         typeof navigator.clipboard.writeText === "function") {
       return navigator.clipboard.writeText(text).then(function () {
-        if (fallback) fallback.classList.add("hidden");
+        if (!stillCurrent()) return staleCopy();
+        if (fallback) { fallback.classList.add("hidden"); fallback.value = ""; }
         if (status) status.textContent =
           "Liste des achats restants copiée.";
         return true;
@@ -1601,6 +1722,21 @@ function renderShoppingList(id) {
           remainingEl.textContent = left +
             (left === 1 ? " achat restant" : " achats restants") +
             " sur " + shoppingItems(r).length + ".";
+        /* W90-02 : le texte de secours ne doit jamais rester
+           obsolète après modification des coches, tout coché
+           compris : le masquer et l’effacer, statut cohérent. */
+        var fallbackEl = document.getElementById("shopping-copy-fallback");
+        var statusEl = document.getElementById("shopping-copy-status");
+        var fallbackWasShown = fallbackEl &&
+          !fallbackEl.classList.contains("hidden");
+        if (fallbackEl) {
+          fallbackEl.classList.add("hidden");
+          fallbackEl.value = "";
+        }
+        if (statusEl && (fallbackWasShown || statusEl.textContent))
+          statusEl.textContent = left === 0
+            ? "Tout est coché : aucun achat restant à copier."
+            : "Liste modifiée : les achats restants ont changé, copie-les à nouveau.";
       });
     });
   var copyBtn = document.getElementById("btn-shopping-copy");
@@ -1855,6 +1991,7 @@ function renderSettings() {
     });
   }
   document.getElementById("btn-cat-add").addEventListener("click", function () {
+    if (blockUntilOriginalNotebookReread()) return;
     var name = document.getElementById("new-category").value.trim();
     if (!name) { window.alert("Le nom de la catégorie ne peut pas être vide."); return; }
     if (categoryNameTaken(name, null)) { window.alert("Cette catégorie existe déjà."); return; }
@@ -1864,6 +2001,7 @@ function renderSettings() {
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-cat-rename]"), function (btn) {
     btn.addEventListener("click", function () {
+      if (blockUntilOriginalNotebookReread()) return;
       var cat = data.categories.filter(function (c) { return c.id === btn.getAttribute("data-cat-rename"); })[0];
       var name = window.prompt("Nouveau nom de la catégorie", cat.name);
       if (name === null) return;
@@ -1877,6 +2015,7 @@ function renderSettings() {
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-cat-remove]"), function (btn) {
     btn.addEventListener("click", function () {
+      if (blockUntilOriginalNotebookReread()) return;
       var id = btn.getAttribute("data-cat-remove");
       var cat = data.categories.filter(function (c) { return c.id === id; })[0];
       if (!window.confirm("Retirer la catégorie « " + cat.name + " » ? Elle sera retirée des recettes associées, sans supprimer aucune recette ni leurs autres catégories."))
@@ -1887,6 +2026,7 @@ function renderSettings() {
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-trash-restore]"), function (btn) {
     btn.addEventListener("click", function () {
+      if (blockUntilOriginalNotebookReread()) return;
       var id = btn.getAttribute("data-trash-restore");
       var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
       if (data.recipes.some(function (r) { return r.id === id; })) {
@@ -1901,6 +2041,7 @@ function renderSettings() {
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-trash-delete]"), function (btn) {
     btn.addEventListener("click", function () {
+      if (blockUntilOriginalNotebookReread()) return;
       var id = btn.getAttribute("data-trash-delete");
       var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
       if (!window.confirm("Supprimer définitivement « " + entry.recipe.title + " » ? Cette action est irréversible."))
@@ -1912,6 +2053,7 @@ function renderSettings() {
   });
   var emptyBtn = document.getElementById("btn-trash-empty");
   if (emptyBtn) emptyBtn.addEventListener("click", function () {
+    if (blockUntilOriginalNotebookReread()) return;
     if (!window.confirm("Vider la corbeille ? Toutes les recettes qu’elle contient seront supprimées définitivement."))
       return;
     data.trash = [];
@@ -2169,6 +2311,20 @@ function printRecipe(id) {
    sauvegarde de sécurité du carnet actuel, abandon si elle échoue (W03). */
 function restoreData(incomingRaw, sourceLabel) {
   if (blockWhileImportUncertain()) return false;
+  /* W90-01 : jamais de restauration (ni d’écriture de la sauvegarde
+     de sécurité) depuis les données provisoires. Un carnet corrompu
+     relu garde son parcours de récupération explicite. */
+  if (blockUntilOriginalNotebookReread()) return false;
+  /* W90-01 : migration non sécurisée, la restauration écraserait la
+     sauvegarde de sécurité avant que saveData ne bloque ; exiger
+     d’abord la migration sécurisée. */
+  if (migrationBlocked) {
+    notice = { type: "err", text: "Restauration bloquée : la migration " +
+      "sécurisée de ton carnet original n’est pas terminée. Relance-la " +
+      "d’abord ; rien n’a été modifié, sauvegarde de sécurité comprise." };
+    if (state.status === "corrupt") renderRecovery(); else renderSettings();
+    return false;
+  }
   if (incomingRaw && typeof incomingRaw === "object" && !Array.isArray(incomingRaw) &&
       (incomingRaw.format === RECIPE_FORMAT ||
        (incomingRaw.format === undefined && typeof incomingRaw.title === "string" &&
@@ -2810,6 +2966,8 @@ function sectionSummary(key) {
 
 function renderEditHub(id) {
   if (blockWhileImportUncertain()) return;
+  /* W90-01 : pas d’édition depuis les données provisoires. */
+  if (blockUntilOriginalNotebookReread()) return;
   endCookingSession();
   endShoppingSession();
   collectCurrentSection = null;
@@ -2859,6 +3017,7 @@ function renderEditHub(id) {
   document.getElementById("btn-cancel2").addEventListener("click", cancel);
   document.getElementById("btn-save").addEventListener("click", function () {
     var result = saveDraft();
+    if (!result.ok && result.error === "carnet-non-relu") return;
     if (!result.ok && result.error === "titre-manquant") {
       window.alert("Le titre de la recette est obligatoire (rubrique Informations générales).");
       renderEditSection("infos");
