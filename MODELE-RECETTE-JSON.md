@@ -1,6 +1,6 @@
 # Modèle JSON officiel — Import d’une recette individuelle
 
-MES RECETTES AIR FRYER, à partir de la V0.6.0. Ce document suffit pour
+MES RECETTES AIR FRYER, à partir de la V0.6.0 (champ `rating` ajouté en V0.9.0, compatible avec les anciens fichiers sans note). Ce document suffit pour
 générer directement une recette importable, par exemple avec ChatGPT,
 sans intervention de MUSE.
 
@@ -53,6 +53,7 @@ reste absent ou vide, rien n’est inventé, et les quantités libres
 | `status` | texte | non | `a-tester`, `testee` ou `validee` (libellés « À tester », « Testée », « Validée » tolérés). À l’import, le statut est **toujours « À tester »**, quelle que soit la valeur du fichier. |
 | `cookingProgram` | texte | non | `independantes`, `sync` ou `match` (libellés « Cuissons indépendantes », « SYNC — Fin simultanée », « MATCH — Réglages identiques » tolérés). Information seulement, aucun calcul. |
 | `favorite` | vrai/faux | non | `true` ou `false` (défaut `false`). |
+| `rating` | nombre entier ou `null` | non | Note personnelle de 1 à 5 étoiles, ou absent/`null` pour aucune note. Jamais attribuée automatiquement ; indépendante du statut. Une valeur hors 1–5 fait refuser le fichier. Les anciens fichiers sans `rating` restent importables. |
 | `lastTried` | texte ou `null` | non | Date du dernier essai, format `AAAA-MM-JJ`. |
 | `nextAdjustments` | texte | non | Ajustements pour la prochaine fois. |
 | `ingredients` | liste de textes | non | Une ligne par ingrédient. Groupe facultatif : une ligne `## Marinade` (ou `[Marinade]`) avant les ingrédients concernés s’affiche en sous-titre. |
@@ -118,7 +119,8 @@ Aucune chronologie n’est générée ni calculée automatiquement.
 > Champs autorisés dans `recipe` : title (obligatoire), subtitle,
 > categories (intitulés exacts parmi : Viandes, Volailles, Poissons et
 > fruits de mer, Légumes, Accompagnements, Plats complets, Desserts,
-> Autres), servings, totalCost, cookingProgram (`independantes`, `sync`
+> Autres), servings, totalCost, rating (entier de 1 à 5 ou absent),
+> cookingProgram (`independantes`, `sync`
 > ou `match`), ingredients (groupes en lignes `## Nom`), preparation,
 > tiles (title obligatoire, kind beige/bleu/vert/rose, mode, temp,
 > coreFood, coreTemp, lines label/value), timeline (time/title/text),
