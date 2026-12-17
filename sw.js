@@ -6,7 +6,7 @@
    jamais ceux d’autres applications hébergées sur la même origine.
    Les recettes vivent dans le stockage local, jamais dans ce cache. */
 var CACHE_PREFIX = "mes-recettes-air-fryer-";
-var CACHE = CACHE_PREFIX + "v0.8.0";
+var CACHE = CACHE_PREFIX + "v0.8.1";
 var ASSETS = [
   ".",
   "index.html",

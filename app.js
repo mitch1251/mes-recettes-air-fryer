@@ -27,7 +27,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 5;
-var APP_VERSION = "V0.8.0 PWA";
+var APP_VERSION = "V0.8.1 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -638,7 +638,7 @@ function ensureCookingSession(id) {
     cookingSession = {
       recipeId: id, stepIndex: 0, inCookingMode: false,
       checkedIngredients: {}, doneSteps: {},
-      wakeLockWanted: false, wakeLock: null,
+      wakeLockWanted: false, wakeLock: null, wakeLockPending: null,
       wakeLockState: wakeLockSupported() ? "off" : "unavailable"
     };
   }
@@ -648,7 +648,13 @@ function releaseCookingWakeLock() {
   if (!cookingSession) return;
   var lock = cookingSession.wakeLock;
   cookingSession.wakeLock = null;
-  if (cookingSession.wakeLockState === "on") cookingSession.wakeLockState = "off";
+  /* W80-02 : une demande encore en cours n’est pas annulable, mais
+     son octroi ultérieur sera libéré immédiatement (voir
+     requestCookingWakeLock) car le mode est quitté ou l’option
+     désactivée entre-temps. */
+  if (cookingSession.wakeLockState === "on" ||
+      cookingSession.wakeLockState === "pending")
+    cookingSession.wakeLockState = "off";
   if (lock) {
     try {
       var released = lock.release();
@@ -663,17 +669,35 @@ function endCookingSession() {
 }
 function requestCookingWakeLock() {
   if (!cookingSession) return Promise.resolve(false);
+  var session = cookingSession;
+  /* W80-02 : une seule demande en vol à la fois. Appuis rapides,
+     bascules et retour au premier plan pendant l’attente réutilisent
+     la même demande : aucun verrou orphelin possible. */
+  if (session.wakeLockPending) return session.wakeLockPending;
+  if (session.wakeLock) return Promise.resolve(true);
   if (!wakeLockSupported()) {
-    cookingSession.wakeLockState = "unavailable";
+    session.wakeLockState = "unavailable";
     return Promise.resolve(false);
   }
-  var session = cookingSession;
+  session.wakeLockState = "pending";
+  var pending;
   try {
-    return navigator.wakeLock.request("screen").then(function (lock) {
+    pending = navigator.wakeLock.request("screen").then(function (lock) {
+      if (session.wakeLockPending === pending) session.wakeLockPending = null;
       if (cookingSession !== session || !session.inCookingMode ||
           !session.wakeLockWanted) {
-        try { lock.release(); } catch (e) {}
+        /* Sortie du mode, fin de session ou désactivation pendant la
+           demande : libération immédiate dès l’octroi. */
+        try {
+          var releasedLate = lock.release();
+          if (releasedLate && releasedLate.catch)
+            releasedLate.catch(function () {});
+        } catch (e) {}
+        if (cookingSession === session) session.wakeLockState = "off";
         return false;
+      }
+      if (session.wakeLock && session.wakeLock !== lock) {
+        try { session.wakeLock.release(); } catch (e) {}
       }
       session.wakeLock = lock;
       session.wakeLockState = "on";
@@ -686,20 +710,27 @@ function requestCookingWakeLock() {
       });
       return true;
     }).catch(function () {
-      if (cookingSession === session) session.wakeLockState = "refused";
+      if (session.wakeLockPending === pending) session.wakeLockPending = null;
+      if (cookingSession === session)
+        session.wakeLockState =
+          (session.inCookingMode && session.wakeLockWanted)
+            ? "refused" : "off";
       return false;
     });
   } catch (e) {
     session.wakeLockState = "refused";
     return Promise.resolve(false);
   }
+  session.wakeLockPending = pending;
+  return pending;
 }
 function cookingVisibilityChanged() {
   /* iOS libère le Wake Lock quand l’app passe en arrière-plan : au retour,
      le redemander si Michel l’avait activé et qu’il est toujours en mode
      cuisine. Sans blocage si la demande échoue. */
   if (!cookingSession || !cookingSession.inCookingMode ||
-      !cookingSession.wakeLockWanted || cookingSession.wakeLock) return;
+      !cookingSession.wakeLockWanted || cookingSession.wakeLock ||
+      cookingSession.wakeLockPending) return;
   if (typeof document !== "undefined" && document.visibilityState &&
       document.visibilityState !== "visible") return;
   requestCookingWakeLock().then(function () {
@@ -1261,7 +1292,18 @@ function renderRecipe(id) {
         if (cookingSession.checkedIngredients[index])
           delete cookingSession.checkedIngredients[index];
         else cookingSession.checkedIngredients[index] = true;
-        renderRecipe(r.id);
+        /* W80-01 : mise à jour de la seule case, sans re-rendu de la
+           fiche — la position de défilement est conservée. */
+        var checked = !!cookingSession.checkedIngredients[index];
+        if (checked) el.classList.add("done");
+        else el.classList.remove("done");
+        el.setAttribute("aria-pressed", checked ? "true" : "false");
+        var box = el.querySelector(".check-box");
+        if (box) box.textContent = checked ? "✓" : "";
+        var text = el.querySelector(".check-text");
+        el.setAttribute("aria-label",
+          (checked ? "Décocher : " : "Cocher : ") +
+          (text ? text.textContent : ""));
       });
     });
   document.getElementById("btn-actions-top").addEventListener("click", function () {
@@ -1313,7 +1355,9 @@ function renderCookingMode(id) {
   var doneCount = steps.filter(function (s, i) {
     return cookingSession.doneSteps[i];
   }).length;
-  var wakeLabel = cookingSession.wakeLockState === "on"
+  var wakeOn = cookingSession.wakeLockState === "on" ||
+    cookingSession.wakeLockState === "pending";
+  var wakeLabel = wakeOn
     ? "Garder l’écran allumé : oui"
     : "Garder l’écran allumé : non";
   var html = '<div class="top-row no-print">' +
@@ -1365,7 +1409,7 @@ function renderCookingMode(id) {
   }
   html += '<div class="card cooking-wake no-print">' +
     '<button class="btn cooking-wake-btn" id="btn-cooking-wake" type="button" ' +
-    'aria-pressed="' + (cookingSession.wakeLockState === "on" ? "true" : "false") +
+    'aria-pressed="' + (wakeOn ? "true" : "false") +
     '">' + wakeLabel + "</button>";
   if (cookingSession.wakeLockState === "unavailable")
     html += '<p class="hint">Maintien de l’écran indisponible sur cet ' +
@@ -1406,14 +1450,19 @@ function renderCookingMode(id) {
   document.getElementById("btn-cooking-wake").addEventListener("click",
     function () {
       if (cookingSession.wakeLockWanted &&
-          cookingSession.wakeLockState === "on") {
+          (cookingSession.wakeLockState === "on" ||
+           cookingSession.wakeLockState === "pending")) {
+        /* W80-02 : désactivation possible même pendant une demande
+           en cours ; le verrou éventuel sera libéré à l’octroi. */
         cookingSession.wakeLockWanted = false;
         releaseCookingWakeLock();
         renderCookingMode(r.id);
         return;
       }
       cookingSession.wakeLockWanted = true;
-      requestCookingWakeLock().then(function () {
+      var wakeRequest = requestCookingWakeLock();
+      renderCookingMode(r.id);
+      wakeRequest.then(function () {
         if (cookingSession && cookingSession.inCookingMode &&
             cookingSession.recipeId === r.id) renderCookingMode(r.id);
       });

@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.8.0 PWA (candidate lot 5, mode cuisine)
+# MES RECETTES AIR FRYER — V0.8.1 PWA (candidate corrective lot 5)
 
 Mon carnet personnel de recettes.
 
@@ -7,10 +7,15 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Candidate V0.8.0, lot 5 mode cuisine, uniquement quatre
-fonctionnalités. Base exclusive : V0.7.1, avec la réserve concernant
-l’impression acceptée — impression et génération PDF maintenues au
-parking, sans retouche hors non-régression.
+Candidate corrective V0.8.1, base exclusive candidate V0.8.0
+(lot 5 mode cuisine, quatre fonctionnalités B04/D02/D03/D08).
+Uniquement deux anomalies corrigées : W80-01, cocher ou décocher un
+ingrédient conserve la position de défilement, sans retour en haut de
+la fiche ; W80-02, demandes simultanées de maintien de l’écran
+allumé empêchées et libération garantie à chaque sortie du mode
+cuisine, même lorsqu’une demande est encore en cours. Réserve
+concernant l’impression acceptée — impression et génération PDF
+maintenues au parking, sans retouche hors non-régression.
 
 - **B04 — Ingrédients à cocher** : grande case tactile devant chaque
   ingrédient sur la fiche, groupes d’ingrédients conservés. Cocher ne
