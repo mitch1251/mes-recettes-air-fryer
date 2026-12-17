@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.9.1 PWA (candidate lot 6 : A09 notation
+/* MES RECETTES AIR FRYER — V0.9.2 PWA (candidate lot 6 : A09 notation
    personnelle 1 à 5 étoiles, G01 liste de courses par recette)
    Notation facultative, jamais automatique, indépendante du statut ;
    liste de courses en session seulement (jamais enregistrée, recette
@@ -21,7 +21,14 @@
    corbeille, restauration, sauvegarde de sécurité) — tant que le
    carnet original n’a pas été relu et adopté, rien ne s’écrit
    depuis les données provisoires, et l’action tentée n’est jamais
-   rejouée automatiquement. W90-02 : le texte de secours de la
+   rejouée automatiquement. Résiduel W90-01 (V0.9.2) : même exigence
+   avant tout export du carnet courant ou d’une recette (sauvegarde
+   complète, bandeau non enregistré, export individuel, fiche
+   imprimable partagée ou aperçu d’impression) — jamais de sauvegarde
+   provisoire ou incomplète présentée comme fiable ; l’export brut de
+   récupération et l’export des véritables sauvegardes de sécurité,
+   qui exportent des données réelles déjà préservées, restent
+   disponibles tels quels. W90-02 : le texte de secours de la
    liste de courses est masqué dès qu’une coche change. Assistance à la cuisson C04/C06/C10 conservée.
    Format de données 6 : le champ rating (note, null ou entier 1 à 5)
    est explicite, car le validateur strict refuse les champs inconnus —
@@ -36,7 +43,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V0.9.1 PWA";
+var APP_VERSION = "V0.9.2 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -1075,8 +1082,12 @@ function bindUnsavedBanner() {
   });
   var exp = document.getElementById("btn-unsaved-export");
   if (exp) exp.addEventListener("click", function () {
+    /* Résiduel W90-01 : jamais d’export du carnet courant depuis les
+       données provisoires ; relecture et adoption du vrai carnet
+       d’abord, export non rejoué automatiquement. */
+    if (blockUntilOriginalNotebookReread()) return;
     /* Un export réussi n’est pas un enregistrement local : l’indicateur reste affiché. */
-    exportJson(data, "mes-recettes-air-fryer-sauvegarde");
+    if (!exportJson(data, "mes-recettes-air-fryer-sauvegarde")) return;
     notice = { type: "ok", text: "Sauvegarde JSON exportée. Les modifications restent non enregistrées sur cet appareil." };
     renderSettings();
   });
@@ -1975,7 +1986,11 @@ function renderSettings() {
   window.scrollTo(0, 0);
   bindUnsavedBanner();
   document.getElementById("btn-export").addEventListener("click", function () {
-    exportJson(data, "mes-recettes-air-fryer-sauvegarde");
+    /* Résiduel W90-01 : jamais de sauvegarde provisoire ou incomplète
+       présentée comme fiable ; relecture et adoption du véritable
+       carnet d’abord, export non rejoué automatiquement. */
+    if (blockUntilOriginalNotebookReread()) return;
+    if (!exportJson(data, "mes-recettes-air-fryer-sauvegarde")) return;
     notice = { type: "ok", text: "Sauvegarde JSON exportée (" + data.recipes.length + " recette(s))." };
     renderSettings();
   });
@@ -2088,6 +2103,13 @@ function downloadText(text, filename, type) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
 }
 function exportJson(source, baseName) {
+  /* Résiduel W90-01, filet central : l’export du carnet COURANT
+     (source === data) exige la relecture et l’adoption du véritable
+     carnet. L’export d’une véritable sauvegarde de sécurité passe
+     une autre source, déjà préservée telle quelle : il reste
+     disponible et inchangé, y compris depuis l’état provisoire. */
+  if (source === data && blockUntilOriginalNotebookReread())
+    return false;
   var migrated = migrateData(clone(source));
   var payload = JSON.stringify(
     { format: FORMAT, version: FORMAT_VERSION, exportedAt: new Date().toISOString(),
@@ -2095,6 +2117,7 @@ function exportJson(source, baseName) {
     null, 2
   );
   downloadText(payload, baseName + "-" + new Date().toISOString().slice(0, 10) + ".json");
+  return true;
 }
 
 /* ---------- F04 : export individuel JSON (V0.7.0) ----------
@@ -2152,6 +2175,9 @@ function recipeExportFilename(r) {
 }
 function exportRecipeJson(id) {
   if (blockWhileImportUncertain()) return false;
+  /* Résiduel W90-01 : jamais d’export d’une recette provisoire ;
+     relecture et adoption du vrai carnet d’abord, sans rejeu. */
+  if (blockUntilOriginalNotebookReread()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   var text = JSON.stringify(recipeExportPayload(r), null, 2) + "\n";
@@ -2296,6 +2322,11 @@ function sharePrintableRecipe(r) {
 }
 function printRecipe(id) {
   if (blockWhileImportUncertain()) return false;
+  /* Résiduel W90-01 : la fiche imprimable partagée (et l’aperçu
+     d’impression) partent d’une recette du carnet courant ; même
+     exigence de relecture et d’adoption, sans rejeu automatique.
+     L’impression elle-même n’est pas rouverte au-delà de ce point. */
+  if (blockUntilOriginalNotebookReread()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   if (isStandaloneApp()) return sharePrintableRecipe(r);
