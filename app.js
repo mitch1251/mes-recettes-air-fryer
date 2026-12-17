@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.5.0 PWA (candidate, lot 3 simplifié)
+/* MES RECETTES AIR FRYER — V0.5.1 PWA (candidate, correctif ciblé W50-01)
    Assistance à la cuisson : C04 programmation facultative des cuissons,
    C06 température cible à cœur facultative par tuile, C10 contrôles
    élémentaires sur les champs structurés.
@@ -15,7 +15,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 5;
-var APP_VERSION = "V0.5.0 PWA";
+var APP_VERSION = "V0.5.1 PWA";
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -1674,8 +1674,22 @@ function renderEditTiles(section) {
     if (JSON.stringify(tiles) !== JSON.stringify(draft.tiles)) draftDirty = true;
     draft.tiles = tiles;
   }
-  document.getElementById("btn-hub").addEventListener("click", function () { collect(); renderEditHub(draft.id); });
-  document.getElementById("btn-done").addEventListener("click", function () { collect(); renderEditHub(draft.id); });
+  /* W50-01 : le contrôle C10 existant s’exécute aussi à la validation de
+     la rubrique — « Valider la rubrique » acceptait 500 °C sans avertissement,
+     le contrôle ne tournant qu’à l’enregistrement final depuis le hub.
+     Même contrôle, même message, saisie conservée, retour sur la rubrique. */
+  function leaveToHub() {
+    collect();
+    var controls = cookingControlsError(draft.tiles);
+    if (controls) {
+      window.alert(controls.message);
+      renderEditTiles(section);
+      return;
+    }
+    renderEditHub(draft.id);
+  }
+  document.getElementById("btn-hub").addEventListener("click", leaveToHub);
+  document.getElementById("btn-done").addEventListener("click", leaveToHub);
 }
 
 /* Chronologie : champs distincts moment / titre / instructions (W11) */

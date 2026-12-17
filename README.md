@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.5.0 PWA (candidate, lot 3 simplifié)
+# MES RECETTES AIR FRYER — V0.5.1 PWA (candidate, correctif ciblé W50-01)
 
 Mon carnet personnel de recettes.
 
@@ -6,6 +6,11 @@ Application personnelle installable (PWA), pensée d’abord pour l’iPhone :
 consultation, création et modification de recettes par rubriques, grandes tuiles
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
+
+Correctif ciblé W50-01 sur la V0.5.0 publiée : le contrôle élémentaire des
+températures et durées numériques s’exécute aussi à la validation de la
+rubrique « Réglages de cuisson », qui acceptait par exemple 500 °C sans
+avertissement. Aucune fonctionnalité nouvelle, format de données 5 inchangé.
 
 Candidate du lot 3 simplifié, limitée à trois évolutions d’assistance à la
 cuisson : programmation facultative des cuissons (Cuissons indépendantes,
