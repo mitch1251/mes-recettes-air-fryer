@@ -1,8 +1,16 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.5.1 PWA (candidate, correctif ciblé W50-01)
-   Assistance à la cuisson : C04 programmation facultative des cuissons,
-   C06 température cible à cœur facultative par tuile, C10 contrôles
-   élémentaires sur les champs structurés.
+/* MES RECETTES AIR FRYER — V0.6.2 PWA (candidate, correctif W60-02 résiduel)
+   Import d’une seule recette JSON (bouton « Importer une recette »,
+   prévisualisation, confirmation), strictement distinct de la restauration
+   complète du carnet. W60-01 : catégories associées par intitulé exact
+   uniquement, identifiants externes ignorés et signalés. W60-02 : échec
+   d’écriture distingué d’un échec de relecture après écriture, état
+   incertain annoncé honnêtement, réessai et annulation sécurisés par
+   relecture ; tant que cet état incertain n’est pas levé par la relecture,
+   navigation et écritures concurrentes sont bloquées sur la
+   prévisualisation, pour ne pas écraser la recette importée.
+   W60-03 : import bloqué tant que le carnet original n’a pas
+   été relu avec succès. Assistance à la cuisson C04/C06/C10 conservée.
    Format de données 5 : les nouveaux champs facultatifs sont explicites,
    car le validateur strict refuse les champs inconnus — un carnet enrichi
    déclaré au format 4 serait illisible par la V0.4.0 sans le dire.
@@ -15,7 +23,9 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 5;
-var APP_VERSION = "V0.5.1 PWA";
+var APP_VERSION = "V0.6.2 PWA";
+var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
+var RECIPE_FORMAT_VERSION = 1;
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -463,23 +473,39 @@ function storageGet(key) {
   catch (e) { return { ok: false, error: e }; }
 }
 function storageSet(key, value) {
-  try {
-    localStorage.setItem(key, value);
-    var back = localStorage.getItem(key);
-    if (back !== value)
-      return { ok: false, error: new Error("La relecture après écriture ne correspond pas aux données enregistrées.") };
-    return { ok: true };
-  } catch (e) { return { ok: false, error: e }; }
+  /* W60-02 : distinguer l’échec d’écriture (setItem refuse, rien n’est
+     écrit) de l’échec de relecture après écriture (setItem a réussi, la
+     vérification échoue ou diffère : l’état réel est incertain et ne doit
+     jamais être annoncé « inchangé » sans relecture). */
+  try { localStorage.setItem(key, value); }
+  catch (e) { return { ok: false, phase: "write", error: e }; }
+  var back;
+  try { back = localStorage.getItem(key); }
+  catch (e) { return { ok: false, phase: "verify", error: e }; }
+  if (back !== value)
+    return { ok: false, phase: "verify",
+      error: new Error("La relecture après écriture ne correspond pas aux données enregistrées.") };
+  return { ok: true };
 }
 function saveData(data) {
+  /* W60-02 résiduel : tant que l’écriture d’un import est incertaine
+     (pendingImport.writeUncertain), aucune autre écriture du carnet ne
+     doit partir de l’ancien carnet en mémoire et écraser la recette
+     peut-être déjà enregistrée. La confirmation d’import elle-même
+     n’est pas concernée : elle ne réécrit qu’après constat par
+     relecture, état incertain alors levé. */
+  if (importWriteUncertain())
+    return { ok: false, phase: "write", error: new Error(
+      "enregistrement incertain en cours : relecture du carnet requise avant toute autre écriture") };
   /* W21-01 : tant que la migration n’est pas sécurisée, aucune écriture ne
      doit remplacer le carnet original. Seule la nouvelle tentative de
      migration sécurisée (retryMigration) peut écrire. */
   if (migrationBlocked)
-    return { ok: false, error: new Error("migration non sécurisée : écriture bloquée pour préserver le carnet original") };
+    return { ok: false, phase: "write", error: new Error("migration non sécurisée : écriture bloquée pour préserver le carnet original") };
   return storageSet(STORAGE_KEY, JSON.stringify(data));
 }
 function retryMigration() {
+  if (blockWhileImportUncertain()) return false;
   if (!migrationBlocked) return true;
   var preserved = storageSet(SAFETY_KEY, JSON.stringify({
     savedAt: new Date().toISOString(), raw: state.raw
@@ -499,6 +525,7 @@ function retryMigration() {
   }
   unsavedChanges = false;
   state.error = null;
+  notebookReadable = true;
   notice = { type: "ok", text: "Migration sécurisée réussie : carnet original sauvegardé, carnet migré enregistré." };
   return true;
 }
@@ -559,8 +586,28 @@ function loadState() {
 var app = document.getElementById("app");
 var navEl = document.getElementById("bottom-nav");
 var migrationBlocked = false; /* W21-01 : migration non sécurisée, écritures bloquées */
+var notebookReadable = false; /* W60-03 : carnet original lu (ou relu) avec succès */
+/* W60-02 résiduel : réutiliser l’état d’incertitude existant de l’import
+   (pendingImport.writeUncertain, déclaré plus bas) pour empêcher toute
+   navigation ou écriture concurrente tant que la relecture n’a pas
+   constaté l’état réel du carnet. Le chemin de résolution reste la
+   prévisualisation : « Relire le carnet et vérifier » / « Annuler après
+   relecture », réessayables si la relecture échoue encore. */
+function importWriteUncertain() {
+  return !!(pendingImport && pendingImport.writeUncertain);
+}
+function blockWhileImportUncertain() {
+  if (!importWriteUncertain()) return false;
+  notice = { type: "err", text: "Navigation et écritures bloquées : " +
+    "l’enregistrement de la recette importée est incertain. Relis le " +
+    "carnet depuis cette prévisualisation pour constater son état réel " +
+    "avant toute autre navigation ou écriture." };
+  renderImportPreview();
+  return true;
+}
 var state = loadState();
 var data = state.data;
+notebookReadable = state.status === "ok" || state.status === "first";
 var notice = null;
 var currentTab = "recettes";
 var unsavedChanges = false; /* W12-03 : modifications en mémoire non encore enregistrées */
@@ -598,6 +645,7 @@ function visibleRecipes() {
 /* Opérations du carnet (lot 2A) : les gestionnaires d’interface les appellent,
    les tests fonctionnels exercent ces mêmes fonctions. */
 function saveDraft() {
+  if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
   if (!draft.title.trim()) return { ok: false, error: "titre-manquant" };
   var untitled = draft.tiles.filter(function (t) {
     return !t.title.trim() && (t.mode.trim() || t.temp.trim() ||
@@ -651,6 +699,7 @@ function duplicateDraft(id) {
   return draft;
 }
 function trashRecipe(id) {
+  if (blockWhileImportUncertain()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   data.recipes = data.recipes.filter(function (x) { return x.id !== id; });
@@ -658,6 +707,7 @@ function trashRecipe(id) {
   return persistOrWarn("Recette placée dans la corbeille.");
 }
 function restoreFromTrash(id) {
+  if (blockWhileImportUncertain()) return false;
   var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
   if (!entry) return false;
   if (data.recipes.some(function (r) { return r.id === id; })) return false;
@@ -666,10 +716,12 @@ function restoreFromTrash(id) {
   return persistOrWarn("Recette restaurée.");
 }
 function deleteFromTrash(id) {
+  if (blockWhileImportUncertain()) return false;
   data.trash = data.trash.filter(function (e) { return e.recipe.id !== id; });
   return persistOrWarn("Recette supprimée définitivement.");
 }
 function addCategory(name) {
+  if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
   name = String(name || "").trim();
   if (!name) return { ok: false, error: "vide" };
   if (data.categories.some(function (c) { return c.name.trim().toLowerCase() === name.toLowerCase(); }))
@@ -678,6 +730,7 @@ function addCategory(name) {
   return { ok: persistOrWarn("Catégorie créée.") };
 }
 function renameCategory(id, name) {
+  if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
   name = String(name || "").trim();
   if (!name) return { ok: false, error: "vide" };
   if (data.categories.some(function (c) {
@@ -689,6 +742,7 @@ function renameCategory(id, name) {
   return { ok: persistOrWarn("Catégorie renommée.") };
 }
 function removeCategory(id) {
+  if (blockWhileImportUncertain()) return false;
   data.categories = data.categories.filter(function (c) { return c.id !== id; });
   data.recipes.forEach(function (r) {
     r.categoryIds = (r.categoryIds || []).filter(function (x) { return x !== id; });
@@ -700,6 +754,7 @@ function removeCategory(id) {
   return persistOrWarn("Catégorie retirée, recettes conservées.");
 }
 function toggleFavorite(id) {
+  if (blockWhileImportUncertain()) return;
   var r = findRecipe(id);
   if (!r) return;
   r.favorite = !r.favorite;
@@ -728,11 +783,13 @@ function noticeHtml() {
 function bindUnsavedBanner() {
   var retryMigrationBtn = document.getElementById("btn-retry-migration");
   if (retryMigrationBtn) retryMigrationBtn.addEventListener("click", function () {
+    if (blockWhileImportUncertain()) return;
     retryMigration();
     renderHome();
   });
   var retry = document.getElementById("btn-retry-save");
   if (retry) retry.addEventListener("click", function () {
+    if (blockWhileImportUncertain()) return;
     if (persistOrWarn("Modifications enregistrées sur cet appareil.")) renderHome();
     else renderSettings();
   });
@@ -751,6 +808,9 @@ function renderNav() {
     "</div>";
   Array.prototype.forEach.call(navEl.querySelectorAll("[data-tab]"), function (btn) {
     btn.addEventListener("click", function () {
+      /* W60-02 résiduel : en état d’écriture incertain, la navigation
+         inférieure ne doit pas quitter la prévisualisation. */
+      if (blockWhileImportUncertain()) return;
       /* W12-01 : collecter la saisie en cours avant tout changement d’écran,
          le brouillon est conservé en mémoire. */
       if (collectCurrentSection) collectCurrentSection();
@@ -775,13 +835,18 @@ function persistOrWarn(successText) {
     return true;
   }
   unsavedChanges = true;
-  notice = { type: "err", text: "Enregistrement impossible sur cet appareil (" + res.error.message +
-    "). Tes modifications restent affichées mais ne sont pas conservées : exporte une sauvegarde JSON depuis les Réglages." };
+  notice = { type: "err", text: res.phase === "verify"
+    ? "Enregistrement incertain sur cet appareil (" + res.error.message +
+      "). L’écriture a eu lieu mais sa relecture a échoué : tes modifications sont peut-être déjà conservées. " +
+      "Exporte une sauvegarde JSON depuis les Réglages avant de fermer."
+    : "Enregistrement impossible sur cet appareil (" + res.error.message +
+      "). Tes modifications restent affichées mais ne sont pas conservées : exporte une sauvegarde JSON depuis les Réglages." };
   return false;
 }
 
 /* ---------- Écran de récupération (W01) ---------- */
 function renderRecovery() {
+  if (blockWhileImportUncertain()) return;
   collectCurrentSection = null;
   renderNav();
   app.innerHTML = "<h1>Carnet illisible</h1>" + noticeHtml() +
@@ -827,6 +892,7 @@ function renderRecovery() {
     }
     data = fresh;
     state = { status: "ok", data: data, raw: null, error: null };
+    notebookReadable = true;
     notice = { type: "ok", text: "Carnet réinitialisé avec la recette initiale." };
     currentTab = "recettes";
     renderHome();
@@ -835,12 +901,15 @@ function renderRecovery() {
 
 /* ---------- Accueil : Recettes ---------- */
 function renderHome() {
+  if (blockWhileImportUncertain()) return;
   collectCurrentSection = null;
   currentTab = "recettes";
   renderNav();
   var html = "<h1>MES RECETTES<br>AIR FRYER</h1>" +
     '<p class="subtitle">Mon carnet personnel de recettes</p>' +
     '<button class="new-recipe-btn" id="btn-new" type="button">+ Nouvelle recette</button>' +
+    '<button class="import-recipe-btn" id="btn-import-recipe" type="button">Importer une recette</button>' +
+    '<input type="file" id="file-import-recipe" accept=".json,application/json" class="hidden">' +
     noticeHtml();
   if (state.error && state.status !== "ok")
     html += '<div class="notice err">' + esc(state.error) + "</div>";
@@ -919,6 +988,24 @@ function renderHome() {
     });
   });
   document.getElementById("btn-new").addEventListener("click", function () { renderEditHub(null); });
+  var recipeFileInput = document.getElementById("file-import-recipe");
+  document.getElementById("btn-import-recipe").addEventListener("click", function () {
+    /* W60-03 : sans relecture réussie du carnet original, pas d’import ;
+       si la relecture vient de réussir, réafficher le vrai carnet avant
+       d’ouvrir le sélecteur. */
+    var wasReadable = notebookReadable;
+    if (!ensureImportNotebookReadable()) return;
+    if (!wasReadable) {
+      renderHome();
+      document.getElementById("file-import-recipe").click();
+      return;
+    }
+    recipeFileInput.click();
+  });
+  recipeFileInput.addEventListener("change", function () {
+    if (recipeFileInput.files && recipeFileInput.files[0]) importRecipeJson(recipeFileInput.files[0]);
+    recipeFileInput.value = "";
+  });
 }
 
 /* ---------- Fiche recette ---------- */
@@ -946,6 +1033,7 @@ function listSection(title, items) {
   return html + "</ul></div>";
 }
 function renderRecipe(id) {
+  if (blockWhileImportUncertain()) return;
   var r = findRecipe(id);
   if (!r) { renderHome(); return; }
   collectCurrentSection = null;
@@ -1075,6 +1163,7 @@ function storageInfoText() {
   return data.recipes.length + " recette(s), environ " + kb + " Ko sur cet appareil";
 }
 function renderSettings() {
+  if (blockWhileImportUncertain()) return;
   collectCurrentSection = null;
   currentTab = "reglages";
   renderNav();
@@ -1263,6 +1352,17 @@ function exportJson(source, baseName) {
 /* Restauration : validation complète, confirmation explicite avec les nombres,
    sauvegarde de sécurité du carnet actuel, abandon si elle échoue (W03). */
 function restoreData(incomingRaw, sourceLabel) {
+  if (blockWhileImportUncertain()) return false;
+  if (incomingRaw && typeof incomingRaw === "object" && !Array.isArray(incomingRaw) &&
+      (incomingRaw.format === RECIPE_FORMAT ||
+       (incomingRaw.format === undefined && typeof incomingRaw.title === "string" &&
+        incomingRaw.recipes === undefined))) {
+    notice = { type: "err", text: "Restauration refusée : ce fichier contient une seule recette, " +
+      "pas une sauvegarde complète du carnet. Utilise le bouton « Importer une recette » sur l’écran Recettes. " +
+      "Ton carnet actuel est inchangé." };
+    if (state.status === "corrupt") renderRecovery(); else renderSettings();
+    return false;
+  }
   var check = validateData(incomingRaw);
   if (!check.ok) {
     notice = { type: "err", text: "Restauration refusée : " + check.error + " Ton carnet actuel est inchangé." };
@@ -1304,6 +1404,7 @@ function restoreData(incomingRaw, sourceLabel) {
   }
   data = incoming;
   state = { status: "ok", data: data, raw: null, error: null };
+  notebookReadable = true;
   notice = { type: "ok", text: "Sauvegarde restaurée : " + incoming.recipes.length +
     " recette(s). Le carnet précédent reste récupérable dans les Réglages." };
   currentTab = "recettes";
@@ -1312,6 +1413,7 @@ function restoreData(incomingRaw, sourceLabel) {
 }
 
 function importJson(file) {
+  if (blockWhileImportUncertain()) return;
   var reader = new FileReader();
   reader.onload = function () {
     var parsed;
@@ -1326,6 +1428,528 @@ function importJson(file) {
   reader.onerror = function () {
     notice = { type: "err", text: "Impossible de lire ce fichier. Ton carnet actuel est inchangé." };
     if (state.status === "corrupt") renderRecovery(); else renderSettings();
+  };
+  reader.readAsText(file);
+}
+
+
+/* ---------- Import individuel d’une recette JSON (V0.6.0) ----------
+   Fichier d’UNE recette, enveloppe explicite distincte de la sauvegarde
+   complète : { format: "mes-recettes-air-fryer-recette", version: 1,
+   recipe: { … } }. Un objet recette nu (sans enveloppe) est aussi toléré.
+   Catégories par intitulé exact uniquement, jamais créées ; les
+   identifiants de catégories fournis par le fichier sont ignorés et
+   signalés (W60-01) ; statut forcé « À tester » ;
+   nouvel identifiant toujours attribué ; doublon potentiel signalé dans la
+   prévisualisation, jamais d’écrasement. Champs inconnus : ignorés, signalés
+   dans la prévisualisation, jamais conservés. Aucune information inventée :
+   les champs absents restent vides comme dans l’éditeur, les textes et
+   quantités libres sont conservés tels quels. Validation par le validateur
+   strict du format 5 et les contrôles C10 existants, avant toute écriture ;
+   l’écriture précède le remplacement en mémoire. Un échec d’écriture laisse
+   le carnet inchangé ; un échec de relecture après écriture est un état
+   incertain, résolu par relecture avant tout réessai ou annulation, sans
+   doublon (W60-02). Import bloqué tant que le carnet original n’a pas été
+   relu avec succès (W60-03). Aucun appel réseau : hors connexion garanti. */
+var pendingImport = null;
+/* W60-03 : l’import exige un carnet original lu avec succès. Si la lecture
+   au démarrage a échoué (stockage inaccessible, carnet corrompu), tenter
+   une relecture maintenant : réussie, le vrai carnet est adopté et
+   l’import peut partir de lui ; échouée, l’import reste bloqué et rien
+   n’est écrasé depuis un carnet vide ou partiel en mémoire. */
+function ensureImportNotebookReadable() {
+  if (notebookReadable) return true;
+  var fresh = loadState();
+  if (fresh.status === "ok" || fresh.status === "first") {
+    state = fresh;
+    data = fresh.data;
+    notebookReadable = true;
+    return true;
+  }
+  state = fresh;
+  if (fresh.status === "corrupt") data = null;
+  notebookReadable = false;
+  notice = { type: "err", text: "Import bloqué : ton carnet original n’a pas pu être relu " +
+    "avec succès sur cet appareil. Une relecture réussie du carnet original est exigée " +
+    "avant d’autoriser l’import, pour ne rien écraser. Réessaie quand le stockage " +
+    "redevient accessible, ou passe par l’écran de récupération." };
+  if (state.status === "corrupt") renderRecovery(); else renderHome();
+  return false;
+}
+/* W60-02 : relire le carnet réellement stocké pour constater l’état après
+   une écriture dont la relecture de vérification a échoué. N’accepte qu’un
+   carnet valide au format courant ; tout le reste reste incertain. */
+function rereadStoredNotebook() {
+  var got = storageGet(STORAGE_KEY);
+  if (!got.ok || got.value === null) return { ok: false };
+  var parsed;
+  try { parsed = JSON.parse(got.value); }
+  catch (e) { return { ok: false }; }
+  if (!validateData(parsed).ok || parsed.version !== FORMAT_VERSION)
+    return { ok: false };
+  return { ok: true, data: parsed };
+}
+function importTextValue(v) {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" && isFinite(v)) return String(v);
+  return null;
+}
+function prepareRecipeImport(parsed) {
+  function fail(msg) { return { ok: false, error: msg }; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return fail("Ce fichier ne contient pas une recette valide. Ton carnet actuel est inchangé.");
+  if (parsed.format === FORMAT || Array.isArray(parsed.recipes))
+    return fail("Ce fichier est une sauvegarde complète du carnet, pas une recette individuelle. " +
+      "Pour le restaurer, utilise « Restaurer une sauvegarde » dans les Réglages. Ton carnet actuel est inchangé.");
+  var ignored = [];
+  var source;
+  if (parsed.format !== undefined || parsed.recipe !== undefined) {
+    if (parsed.format !== RECIPE_FORMAT)
+      return fail("Format de fichier inconnu pour une recette individuelle : " +
+        JSON.stringify(parsed.format) + ". Ton carnet actuel est inchangé.");
+    if (parsed.version !== RECIPE_FORMAT_VERSION)
+      return fail("Version de recette incompatible : " + JSON.stringify(parsed.version) +
+        " (version acceptée : 1). Ton carnet actuel est inchangé.");
+    Object.keys(parsed).forEach(function (k) {
+      if (["format", "version", "recipe"].indexOf(k) < 0) ignored.push(k);
+    });
+    source = parsed.recipe;
+  } else {
+    source = parsed;
+  }
+  if (!source || typeof source !== "object" || Array.isArray(source))
+    return fail("La recette est absente ou invalide dans ce fichier. Ton carnet actuel est inchangé.");
+  var RECIPE_KEYS = ["id", "title", "subtitle", "ingredients", "preparation", "tiles",
+    "timeline", "vigilance", "observations", "categories", "categoryIds", "categoryId", "favorite",
+    "servings", "status", "lastTried", "nextAdjustments", "totalCost", "cookingProgram"];
+  Object.keys(source).forEach(function (k) {
+    if (RECIPE_KEYS.indexOf(k) < 0) ignored.push(k);
+  });
+  try {
+    function textField(obj, key, label) {
+      if (obj[key] === undefined || obj[key] === null) return "";
+      var v = importTextValue(obj[key]);
+      if (v === null) throw new Error("le champ « " + label + " » doit être un texte.");
+      return v;
+    }
+    function listField(key, label) {
+      if (source[key] === undefined || source[key] === null) return [];
+      if (!isStringArray(source[key]))
+        throw new Error("« " + label + " » doit être une liste de textes.");
+      return source[key].slice();
+    }
+    if (typeof source.title !== "string" || !source.title.trim())
+      throw new Error("le titre de la recette est obligatoire.");
+    var warnings = [];
+    /* Catégories par intitulé exact, sans création automatique */
+    var categoryIds = [];
+    var unknownCategories = [];
+    function matchCategory(name) {
+      var cat = data.categories.filter(function (c) { return c.name === name; })[0];
+      if (cat) { if (categoryIds.indexOf(cat.id) < 0) categoryIds.push(cat.id); }
+      else if (unknownCategories.indexOf(name) < 0) unknownCategories.push(name);
+    }
+    if (source.categories !== undefined && source.categories !== null) {
+      if (!isStringArray(source.categories))
+        throw new Error("« categories » doit être une liste d’intitulés de catégories.");
+      source.categories.forEach(function (name) {
+        var trimmed = name.trim();
+        if (trimmed) matchCategory(trimmed);
+      });
+    }
+    /* W60-01 : association exclusivement par intitulé exact. Les
+       identifiants de catégories fournis par un fichier externe sont
+       ignorés et signalés : ils pourraient désigner une autre catégorie
+       de ce carnet, ou une catégorie inexistante. */
+    var externalCategoryIds =
+      (source.categoryIds !== undefined && source.categoryIds !== null &&
+        !(Array.isArray(source.categoryIds) && source.categoryIds.length === 0)) ||
+      (source.categoryId !== undefined && source.categoryId !== null &&
+        source.categoryId !== "");
+    if (externalCategoryIds)
+      warnings.push("Identifiant(s) de catégorie fourni(s) par le fichier ignoré(s) : " +
+        "les catégories sont associées uniquement par leur intitulé exact " +
+        "(champ « categories »).");
+    if (unknownCategories.length)
+      warnings.push("Catégorie(s) inconnue(s), ignorée(s) sans création : " +
+        unknownCategories.join(", ") + ". Tu pourras classer la recette après l’import.");
+    /* Statut et programmation : énumérations ou libellés français tolérés */
+    function enumField(value, labels, label) {
+      if (value === undefined || value === null || value === "") return null;
+      if (typeof value !== "string") throw new Error("le champ « " + label + " » est invalide.");
+      if (labels[value]) return value;
+      var keys = Object.keys(labels);
+      for (var i = 0; i < keys.length; i++)
+        if (labels[keys[i]] === value.trim()) return keys[i];
+      throw new Error("valeur inconnue pour « " + label + " » : « " + value + " ».");
+    }
+    var fileStatus = enumField(source.status, STATUS_LABELS, "status");
+    if (fileStatus && fileStatus !== "a-tester")
+      warnings.push("Le statut du fichier (« " + STATUS_LABELS[fileStatus] +
+        " ») n’est pas repris : la recette importée sera « À tester ».");
+    var servings = parseServingsInput(
+      source.servings === undefined ? null : source.servings);
+    if (!servings.ok)
+      throw new Error("le nombre de personnes doit être un entier entre 1 et 100, ou absent.");
+    var cost = parseCostInput(source.totalCost === undefined ? null : source.totalCost);
+    if (!cost.ok)
+      throw new Error("le coût total estimé doit être un montant positif, ou absent.");
+    if (source.lastTried !== undefined && source.lastTried !== null &&
+        !isValidDateString(source.lastTried))
+      throw new Error("la date du dernier essai doit être au format AAAA-MM-JJ, ou absente.");
+    if (source.favorite !== undefined && typeof source.favorite !== "boolean")
+      throw new Error("le champ « favorite » doit être vrai ou faux.");
+    /* Tuiles de cuisson */
+    var tiles = [];
+    if (source.tiles !== undefined && source.tiles !== null) {
+      if (!Array.isArray(source.tiles))
+        throw new Error("« tiles » doit être une liste de tuiles de cuisson.");
+      source.tiles.forEach(function (t, ti) {
+        if (!t || typeof t !== "object" || Array.isArray(t))
+          throw new Error("tuile n°" + (ti + 1) + " invalide.");
+        Object.keys(t).forEach(function (k) {
+          if (["id", "kind", "title", "mode", "temp", "coreFood", "coreTemp", "lines"].indexOf(k) < 0)
+            ignored.push("tiles." + k);
+        });
+        if (typeof t.title !== "string" || !t.title.trim())
+          throw new Error("le titre de la tuile n°" + (ti + 1) + " est obligatoire.");
+        var kind = t.kind === undefined || t.kind === null || t.kind === "" ? "beige" : t.kind;
+        if (TILE_KINDS.indexOf(kind) < 0)
+          throw new Error("couleur de tuile inconnue « " + kind + " » (beige, bleu, vert ou rose).");
+        var lines = [];
+        if (t.lines !== undefined && t.lines !== null) {
+          if (!Array.isArray(t.lines))
+            throw new Error("les cuissons de la tuile « " + t.title + " » doivent être une liste.");
+          t.lines.forEach(function (l) {
+            if (!l || typeof l !== "object" || Array.isArray(l))
+              throw new Error("ligne de cuisson invalide dans la tuile « " + t.title + " ».");
+            Object.keys(l).forEach(function (k) {
+              if (["label", "value"].indexOf(k) < 0) ignored.push("lines." + k);
+            });
+            var label = textField(l, "label", "label");
+            var value = textField(l, "value", "value");
+            if (label || value) lines.push({ label: label, value: value });
+          });
+        }
+        tiles.push({
+          id: uid(tiles.map(function (x) { return x.id; })),
+          kind: kind, title: t.title,
+          mode: textField(t, "mode", "mode"),
+          temp: textField(t, "temp", "temp"),
+          coreFood: textField(t, "coreFood", "coreFood"),
+          coreTemp: textField(t, "coreTemp", "coreTemp"),
+          lines: lines
+        });
+      });
+    }
+    /* Chronologie */
+    var timeline = [];
+    if (source.timeline !== undefined && source.timeline !== null) {
+      if (!Array.isArray(source.timeline))
+        throw new Error("« timeline » doit être une liste d’étapes.");
+      source.timeline.forEach(function (s) {
+        if (!s || typeof s !== "object" || Array.isArray(s))
+          throw new Error("étape de chronologie invalide.");
+        Object.keys(s).forEach(function (k) {
+          if (["time", "title", "text"].indexOf(k) < 0) ignored.push("timeline." + k);
+        });
+        timeline.push({
+          time: textField(s, "time", "time"),
+          title: textField(s, "title", "title"),
+          text: textField(s, "text", "text")
+        });
+      });
+    }
+    var existingIds = data.recipes.concat(data.trash.map(function (e) { return e.recipe; }))
+      .map(function (x) { return x.id; });
+    var recipe = {
+      id: uid(existingIds),
+      title: source.title,
+      subtitle: textField(source, "subtitle", "subtitle"),
+      ingredients: listField("ingredients", "ingrédients"),
+      preparation: listField("preparation", "préparation"),
+      tiles: tiles,
+      timeline: timeline,
+      vigilance: listField("vigilance", "points de vigilance"),
+      observations: listField("observations", "observations"),
+      categoryIds: categoryIds,
+      favorite: source.favorite === true,
+      servings: servings.value,
+      status: "a-tester",
+      lastTried: source.lastTried || null,
+      nextAdjustments: textField(source, "nextAdjustments", "nextAdjustments"),
+      totalCost: cost.value,
+      cookingProgram: enumField(source.cookingProgram, PROGRAM_LABELS, "cookingProgram")
+    };
+    if (source.id !== undefined)
+      warnings.push("L’identifiant du fichier n’est pas repris : un nouvel identifiant unique sera attribué.");
+    var duplicate = data.recipes.concat(data.trash.map(function (e) { return e.recipe; }))
+      .some(function (r) {
+        return normalizeText(r.title.trim()) === normalizeText(recipe.title.trim());
+      });
+    if (duplicate)
+      warnings.push("Doublon potentiel : une recette portant le même titre existe déjà dans ton carnet " +
+        "(ou sa corbeille). L’import ajoutera une recette distincte, sans écraser l’existante.");
+    if (ignored.length)
+      warnings.push("Champ(s) inconnu(s) ignoré(s), non conservé(s) : " +
+        ignored.filter(function (v, i, a) { return a.indexOf(v) === i; }).join(", ") + ".");
+    /* Contrôles existants, avant toute écriture : C10 puis validateur strict */
+    var controls = cookingControlsError(recipe.tiles);
+    if (controls)
+      return fail("Recette refusée : " + controls.message +
+        " Corrige le fichier puis réessaie. Ton carnet actuel est inchangé.");
+    var candidate = clone(data);
+    candidate.recipes.push(recipe);
+    var check = validateData(candidate);
+    if (!check.ok)
+      return fail("Recette refusée : " + check.error + " Ton carnet actuel est inchangé.");
+    return { ok: true, recipe: recipe, warnings: warnings,
+      unknownCategories: unknownCategories, duplicate: duplicate };
+  } catch (e) {
+    return fail("Recette refusée : " + e.message + " Ton carnet actuel est inchangé.");
+  }
+}
+function renderImportPreview() {
+  if (!pendingImport) { renderHome(); return; }
+  collectCurrentSection = null;
+  currentTab = "recettes";
+  renderNav();
+  var r = pendingImport.recipe;
+  var html = '<button class="back" id="btn-import-cancel-top">‹ Annuler l’import</button>' +
+    "<h1>Importer une recette</h1>" +
+    '<p class="subtitle">' + (pendingImport.writeUncertain
+      ? "Enregistrement incertain — l’écriture a eu lieu mais sa relecture a échoué. " +
+        "Relis le carnet pour constater l’état réel avant de réessayer ou d’annuler."
+      : "Prévisualisation — rien n’est encore enregistré. " +
+        "Aucune recette existante ne sera modifiée.") + "</p>" + noticeHtml() +
+    '<div class="card"><div class="title" style="font-size:20px;font-weight:700">' +
+    esc(r.title) + "</div>";
+  if (r.subtitle) html += '<div class="meta" style="color:var(--muted);margin-top:6px">' + esc(r.subtitle) + "</div>";
+  html += '<div class="chips"><span class="chip vert">À tester</span>';
+  recipeCategoryNames(r).forEach(function (name) {
+    html += '<span class="chip beige">' + esc(name) + "</span>";
+  });
+  if (r.servings) html += '<span class="chip beige">' + r.servings + " personne(s)</span>";
+  if (r.totalCost !== null)
+    html += '<span class="chip beige">Coût estimé : ' + formatEuro(r.totalCost) + "</span>";
+  if (r.cookingProgram)
+    html += '<span class="chip bleu">Programmation : ' + esc(PROGRAM_LABELS[r.cookingProgram]) + "</span>";
+  html += "</div>" +
+    '<div class="kv"><span>Ingrédients</span><span class="v">' + r.ingredients.length + " ligne(s)</span></div>" +
+    '<div class="kv"><span>Préparation</span><span class="v">' + r.preparation.length + " ligne(s)</span></div>" +
+    '<div class="kv"><span>Chronologie</span><span class="v">' + r.timeline.length + " étape(s)</span></div>" +
+    '<div class="kv"><span>Vigilance / observations</span><span class="v">' +
+    r.vigilance.length + " / " + r.observations.length + "</span></div></div>";
+  if (r.tiles.length) {
+    html += "<h2>Réglages de cuisson</h2>";
+    r.tiles.forEach(function (t) {
+      html += '<section class="tile ' + esc(t.kind) + '">' +
+        '<div class="tile-title">' + esc(t.title) + "</div>";
+      if (t.mode) html += '<div class="mode">' + esc(t.mode) + "</div>";
+      if (t.temp) html += '<div class="temp">' + esc(t.temp) + "<small> °C</small></div>";
+      if ((t.coreTemp || "").trim())
+        html += '<div class="core-temp">À cœur' +
+          ((t.coreFood || "").trim() ? " : " + esc(t.coreFood.trim()) : "") +
+          " ≥ " + esc(t.coreTemp.trim()) + " °C</div>";
+      if (t.lines.length) {
+        html += "<ul>";
+        t.lines.forEach(function (l) {
+          html += "<li><span>" + esc(l.label) + '</span><span class="dur">' + esc(l.value) + "</span></li>";
+        });
+        html += "</ul>";
+      }
+      html += "</section>";
+    });
+  }
+  if (pendingImport.warnings.length) {
+    html += '<div class="notice err"><strong>Points à signaler</strong><ul class="plain">' +
+      pendingImport.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") +
+      "</ul></div>";
+  }
+  html += '<div class="toolbar">' +
+    '<button class="btn primary" id="btn-import-confirm" type="button">' +
+    (pendingImport.writeUncertain ? "Relire le carnet et vérifier" : "Confirmer l’import") +
+    '</button>' +
+    '<button class="btn" id="btn-import-cancel" type="button">' +
+    (pendingImport.writeUncertain ? "Annuler après relecture" : "Annuler") +
+    '</button></div>' +
+    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  app.innerHTML = html;
+  window.scrollTo(0, 0);
+  bindUnsavedBanner();
+  document.getElementById("btn-import-cancel").addEventListener("click", cancelRecipeImport);
+  document.getElementById("btn-import-cancel-top").addEventListener("click", cancelRecipeImport);
+  document.getElementById("btn-import-confirm").addEventListener("click", confirmRecipeImport);
+}
+function cancelRecipeImport() {
+  if (!pendingImport) { renderHome(); return false; }
+  /* W60-02 : après une écriture à relecture échouée, annuler exige
+     d’abord de constater l’état réel par relecture. */
+  if (pendingImport.writeUncertain) {
+    var attempted = pendingImport.writeUncertain.recipe;
+    var reread = rereadStoredNotebook();
+    if (!reread.ok) {
+      notice = { type: "err", text: "Annulation impossible pour le moment : la relecture " +
+        "du carnet échoue toujours, l’état réel reste incertain et la recette est " +
+        "peut-être déjà enregistrée. La prévisualisation est conservée ; réessaie " +
+        "la relecture quand le stockage redevient accessible." };
+      renderImportPreview();
+      return false;
+    }
+    data = reread.data;
+    state = { status: "ok", data: data, raw: null, error: null };
+    notebookReadable = true;
+    pendingImport = null;
+    if (data.recipes.some(function (r) { return r.id === attempted.id; })) {
+      notice = { type: "err", text: "Annulation impossible : la relecture du carnet montre " +
+        "que la recette est déjà enregistrée. Elle est conservée, sans doublon ; " +
+        "tu peux la supprimer depuis sa fiche si tu ne la veux pas." };
+      renderRecipe(attempted.id);
+      return false;
+    }
+    notice = { type: "ok", text: "Import annulé : la relecture du carnet confirme que " +
+      "la recette est absente, rien n’a changé." };
+    renderHome();
+    return true;
+  }
+  pendingImport = null;
+  notice = { type: "ok", text: "Import annulé, rien n’a changé." };
+  renderHome();
+  return true;
+}
+function confirmRecipeImport() {
+  if (!pendingImport) return false;
+  /* W60-03 : défense en profondeur — une prévisualisation préparée sans
+     carnet original relu ne doit jamais être confirmée telle quelle. */
+  if (!notebookReadable && !pendingImport.writeUncertain) {
+    var wasPending = pendingImport;
+    pendingImport = null;
+    if (ensureImportNotebookReadable()) {
+      notice = { type: "err", text: "Import interrompu : ton carnet original vient " +
+        "d’être relu avec succès. Resélectionne le fichier « " +
+        wasPending.recipe.title + " » pour une prévisualisation à jour." };
+      renderHome();
+    }
+    return false;
+  }
+  var recipe;
+  if (pendingImport.writeUncertain) {
+    /* W60-02, réessai sécurisé : relire d’abord. Recette déjà présente =
+       import déjà fait, aucun doublon. Recette absente prouvée = réécrire
+       avec le même identifiant, depuis le carnet relu. Relecture toujours
+       impossible = aucune écriture à l’aveugle. */
+    recipe = clone(pendingImport.writeUncertain.recipe);
+    var reread = rereadStoredNotebook();
+    if (!reread.ok) {
+      notice = { type: "err", text: "Réessai impossible pour le moment : la relecture " +
+        "du carnet échoue toujours, l’état réel reste incertain et la recette est " +
+        "peut-être déjà enregistrée. Aucune nouvelle écriture n’a été tentée ; " +
+        "réessaie la relecture quand le stockage redevient accessible." };
+      renderImportPreview();
+      return false;
+    }
+    data = reread.data;
+    state = { status: "ok", data: data, raw: null, error: null };
+    notebookReadable = true;
+    if (data.recipes.some(function (r) { return r.id === recipe.id; })) {
+      pendingImport = null;
+      unsavedChanges = false;
+      notice = { type: "ok", text: "Recette déjà enregistrée : la relecture du carnet " +
+        "la confirme, sans doublon. Tes recettes existantes sont inchangées." };
+      renderRecipe(recipe.id);
+      return true;
+    }
+    pendingImport.writeUncertain = null;
+  } else {
+    recipe = clone(pendingImport.recipe);
+    var existingIds = data.recipes.concat(data.trash.map(function (e) { return e.recipe; }))
+      .map(function (x) { return x.id; });
+    recipe.id = uid(existingIds);
+  }
+  var controls = cookingControlsError(recipe.tiles);
+  var candidate = clone(data);
+  candidate.recipes.push(recipe);
+  var check = validateData(candidate);
+  if (controls || !check.ok) {
+    notice = { type: "err", text: "Import refusé : " +
+      (controls ? controls.message : check.error) + " Ton carnet actuel est inchangé." };
+    renderImportPreview();
+    return false;
+  }
+  /* Écriture vérifiée AVANT remplacement en mémoire. */
+  var saved = saveData(candidate);
+  if (!saved.ok && saved.phase !== "verify") {
+    /* Véritable échec d’écriture : rien n’a été écrit. */
+    notice = { type: "err", text: "Import impossible : l’enregistrement a échoué (" +
+      saved.error.message + "). Ton carnet actuel est inchangé ; tu peux réessayer ou annuler." };
+    renderImportPreview();
+    return false;
+  }
+  if (!saved.ok) {
+    /* W60-02 : écriture faite, relecture de vérification échouée ou
+       différente. Constater l’état réel par une nouvelle relecture avant
+       d’annoncer quoi que ce soit. */
+    pendingImport.writeUncertain = { recipe: recipe };
+    var constat = rereadStoredNotebook();
+    if (constat.ok && constat.data.recipes.some(function (r) { return r.id === recipe.id; })) {
+      data = constat.data;
+      pendingImport = null;
+      unsavedChanges = false;
+      notice = { type: "ok", text: "Recette importée avec le statut « À tester » : " +
+        "la relecture du carnet confirme l’enregistrement. Tes recettes existantes sont inchangées." };
+      renderRecipe(recipe.id);
+      return true;
+    }
+    if (constat.ok) {
+      data = constat.data;
+      pendingImport.writeUncertain = null;
+      notice = { type: "err", text: "Import non enregistré : la relecture du carnet " +
+        "confirme que la recette est absente, ton carnet actuel est inchangé. " +
+        "Tu peux réessayer ou annuler." };
+      renderImportPreview();
+      return false;
+    }
+    notice = { type: "err", text: "Enregistrement incertain : l’écriture a eu lieu mais " +
+      "sa relecture a échoué (" + saved.error.message + "). La recette est peut-être " +
+      "déjà enregistrée ; je ne peux pas annoncer que ton carnet est inchangé. " +
+      "Relis le carnet pour constater l’état réel avant de réessayer ou d’annuler." };
+    renderImportPreview();
+    return false;
+  }
+  data = candidate;
+  unsavedChanges = false;
+  pendingImport = null;
+  notice = { type: "ok", text: "Recette importée avec le statut « À tester ». " +
+    "Tes recettes existantes sont inchangées." };
+  renderRecipe(recipe.id);
+  return true;
+}
+function importRecipeJson(file) {
+  /* W60-02 résiduel : un deuxième import ne doit ni remplacer la
+     prévisualisation incertaine ni partir de l’ancien carnet en mémoire. */
+  if (blockWhileImportUncertain()) return;
+  if (!ensureImportNotebookReadable()) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    var parsed;
+    try { parsed = JSON.parse(String(reader.result)); }
+    catch (e) {
+      notice = { type: "err", text: "Fichier refusé : ce n’est pas un JSON valide. Ton carnet actuel est inchangé." };
+      renderHome();
+      return;
+    }
+    var prepared = prepareRecipeImport(parsed);
+    if (!prepared.ok) {
+      notice = { type: "err", text: prepared.error };
+      renderHome();
+      return;
+    }
+    pendingImport = prepared;
+    renderImportPreview();
+  };
+  reader.onerror = function () {
+    notice = { type: "err", text: "Impossible de lire ce fichier. Ton carnet actuel est inchangé." };
+    renderHome();
   };
   reader.readAsText(file);
 }
@@ -1362,6 +1986,7 @@ function sectionSummary(key) {
 }
 
 function renderEditHub(id) {
+  if (blockWhileImportUncertain()) return;
   collectCurrentSection = null;
   var existing = id ? findRecipe(id) : null;
   if (!draft || (existing && draft.id !== existing.id) || (!existing && !draftIsNew)) {
@@ -1468,6 +2093,7 @@ function sectionShell(title, bodyHtml) {
 }
 
 function renderEditSection(key) {
+  if (blockWhileImportUncertain()) return;
   var section = SECTIONS.filter(function (s) { return s.key === key; })[0];
   if (key === "infos") {
     var categoryChips = data.categories.map(function (c) {
