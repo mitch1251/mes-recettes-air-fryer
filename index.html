@@ -131,6 +131,33 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
 .price-amount{font-size:34px;font-weight:800;line-height:1.15;letter-spacing:-.02em;margin-top:4px;white-space:nowrap}
 .price-note{font-size:14px;font-weight:600;margin-top:12px;opacity:.8}
 @media (max-width:360px){.price-grid{grid-template-columns:1fr}.price-amount{font-size:32px}}
+
+/* F02 — Impression et PDF (V0.7.0) : présentation moderne et aérée
+   conservée, grandes tuiles pastel et chronologie lisibles, boutons et
+   navigation masqués, coupures de pages évitées sur les tuiles et les
+   étapes. Fonctions natives du navigateur uniquement. */
+@page{margin:14mm}
+@media print{
+  html,body{overflow:visible;background:#fff}
+  body{padding:0}
+  main{max-width:none;margin:0;padding:0}
+  .bottom-nav,.toolbar,.back,.notice,footer,button,.no-print{display:none !important}
+  h1{font-size:26px;margin-top:0}
+  h2{font-size:19px;margin:24px 0 10px;break-after:avoid;page-break-after:avoid}
+  h3{break-after:avoid;page-break-after:avoid}
+  .card,.step-card{box-shadow:none;border:1px solid #eadfcf}
+  .tile,.step-card,.price-tile{break-inside:avoid;page-break-inside:avoid}
+  .tile,.chip,.core-temp,.price-cell,.step-card .when{
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .tile .temp{font-size:48px}
+  .tile .temp small{font-size:24px}
+  .step-card{padding:18px 20px;margin:14px 0}
+  .step-card .when{font-size:32px}
+  .step-card .instructions{font-size:16px}
+  .price-amount{font-size:28px}
+  ul.plain li{font-size:15px}
+  .subtitle{font-size:15px}
+}
 </style>
 </head>
 <body>

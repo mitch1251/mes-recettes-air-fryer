@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V0.6.2 PWA (candidate, correctif W60-02 résiduel)
+# MES RECETTES AIR FRYER — V0.7.0 PWA (candidate, lot 4B)
 
 Mon carnet personnel de recettes.
 
@@ -7,28 +7,37 @@ consultation, création et modification de recettes par rubriques, grandes tuile
 de cuisson pastel, chronologie verticale, enregistrement local, sauvegarde et
 restauration JSON contrôlée avec sauvegarde de sécurité.
 
-Correctif V0.6.2, uniquement la réserve résiduelle W60-02 : lorsqu’un
-import présente un état d’écriture incertain (écriture faite, relecture de
-vérification échouée), la navigation inférieure Recettes/Réglages et toute
-écriture concurrente sont bloquées sur la prévisualisation tant que la
-relecture n’a pas constaté l’état réel du carnet, pour ne pas écraser la
-recette importée. Correctifs V0.6.1 conservés : catégories associées par
-intitulé exact seul, identifiants externes ignorés et signalés (W60-01) ;
-échec d’écriture distingué d’un échec de relecture, état incertain annoncé
-honnêtement, réessai et annulation sécurisés par relecture sans doublon
-(W60-02) ; import bloqué tant que le carnet original n’a pas été relu avec
-succès (W60-03). Aucune nouvelle fonctionnalité.
+Lot 4B, uniquement deux fonctionnalités :
 
-Import individuel JSON (V0.6.0) : **importer une recette individuelle au
-format JSON** (bouton « Importer une recette » sous « Nouvelle recette »,
-sélection depuis Fichiers ou iCloud, prévisualisation simple, confirmation,
-puis ouverture de la recette importée avec le statut « À tester »). Toutes les
-informations gérées sont prises en charge ; catégories associées par intitulé
-exact sans création automatique, doublons potentiels signalés sans écrasement,
-nouvel identifiant unique, fichiers invalides refusés sans modifier le carnet.
-L’import individuel est strictement distinct de la restauration complète du
-carnet, et chaque fonction refuse le fichier de l’autre en orientant vers la
-bonne. Format de données 5 inchangé, fonctionnement hors connexion.
+- **F04 — Export individuel JSON** : bouton « Exporter la recette » sur
+  chaque fiche. Le fichier produit utilise le format JSON officiel de
+  l’import individuel (`mes-recettes-air-fryer-recette`, version 1) et peut
+  donc être réimporté tel quel. Toutes les informations de la recette sont
+  préservées, catégories par intitulé uniquement (jamais d’identifiants),
+  quantités et durées libres conservées telles quelles. Sur iPhone, le
+  partage natif propose « Enregistrer dans Fichiers » (iCloud compris) ;
+  à défaut, le fichier est téléchargé. L’export ne modifie jamais le
+  carnet. À la réimportation, les règles existantes s’appliquent : statut
+  « À tester », nouvel identifiant unique, doublon potentiel signalé.
+- **F02 — Impression et PDF** : bouton « Imprimer / PDF » sur chaque fiche,
+  fonctions natives du navigateur uniquement, sans moteur PDF
+  supplémentaire. La présentation moderne et aérée est conservée — grandes
+  tuiles pastel, chronologie — boutons et navigation sont masqués à
+  l’impression, et les coupures de pages sur les tuiles et les étapes sont
+  évitées. Sur iPhone, l’aperçu d’impression permet aussi l’enregistrement
+  en PDF dans Fichiers.
+
+Import individuel JSON (V0.6.0, correctifs W60-01 à W60-03 et réserve
+W60-02 en V0.6.1/V0.6.2) : bouton « Importer une recette » sous
+« Nouvelle recette », sélection depuis Fichiers ou iCloud,
+prévisualisation simple, confirmation, puis ouverture de la recette
+importée avec le statut « À tester ». Catégories associées par intitulé
+exact sans création automatique, identifiants externes ignorés et
+signalés, doublons potentiels signalés sans écrasement, nouvel
+identifiant unique, fichiers invalides refusés sans modifier le carnet,
+état d’écriture incertain résolu par relecture avant toute navigation ou
+écriture concurrente. L’import individuel est strictement distinct de la
+restauration complète du carnet.
 
 Modèle JSON officiel, pour générer des recettes compatibles (par exemple avec
 ChatGPT) sans intervention de MUSE :
@@ -41,10 +50,12 @@ ChatGPT) sans intervention de MUSE :
 Assistance à la cuisson du lot 3 conservée : programmation facultative des
 cuissons (information seulement), température cible à cœur facultative par
 tuile, contrôles élémentaires C10/W50-01 sur les champs structurés, durées
-libres toujours préservées. Aucune refonte, aucun serveur, aucune dépendance,
-aucune intelligence artificielle embarquée, aucun import multiple.
-Préparée sur une branche distincte ; publication uniquement après
-contre-recette indépendante et autorisation de Michel.
+libres toujours préservées. Architecture et format de données 5 inchangés,
+aucune migration, aucune dépendance supplémentaire, aucune refonte, aucun
+serveur, aucune intelligence artificielle embarquée, aucun import multiple.
+Fonctionnement hors connexion. Lots 5 et 6 suspendus. Préparée sur une
+branche distincte ; publication uniquement après contre-recette indépendante
+et autorisation de Michel.
 
 Aucun serveur de données, aucun compte utilisateur : les recettes vivent dans
 le stockage local de l’appareil.
