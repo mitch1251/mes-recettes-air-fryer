@@ -1,8 +1,32 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V1.0.1 PWA (P14 : optimisation ergonomique
-   de l’écran d’accueil uniquement, depuis la V1.0.0 officiellement
-   validée ; aucune nouvelle fonctionnalité métier, fiches de cuisine
-   inchangées, format de données 6 inchangé, aucune migration.
+/* MES RECETTES AIR FRYER — V1.1.1 PWA (corrective de la candidate
+   V1.1.0, commit bb1f866 : W110-01 cohérence des confirmations de
+   session après modification/réorganisation/restauration de la
+   recette — empreinte simple des ingrédients et de la chronologie,
+   décision explicite avant reprise incompatible, aucun rapprochement
+   des coches ; W110-02 effacement de session vérifié, jamais annoncé
+   terminé s’il a échoué ; W110-03 session non lue jamais remplacée
+   en silence, relecture réussie exigée avant toute écriture ;
+   W110-04 avertissement immédiat et durable si une modification de
+   session n’a pas pu être conservée, fiche et mode cuisine.
+   Chronomètre, pause/reprise, veille et ergonomie inchangés.
+   V1.1.0 : gestion du temps et
+   progression en mode cuisine, depuis la V1.0.1 officiellement
+   validée : T01 chronomètre général à déclenchement manuel, T02
+   utilisation complète sans chronomètre, T03 distinction temps
+   écoulé / moment prévu, T04 navigation libre, T05 confirmation
+   manuelle, T06 étape suivante discrète, T07 session conservée et
+   reprise après interruption, navigation ou fermeture, T08 fin et
+   remise à zéro explicites. Le temps écoulé et la progression sont
+   indépendants : le chronomètre est une aide, jamais une contrainte,
+   aucune étape validée automatiquement, aucun blocage, aucun
+   recalcul de chronologie ni modification des réglages. Une seule
+   session active, conservée temporairement sous une clé distincte,
+   indépendante des recettes et de leurs sauvegardes ; format de
+   données 6 inchangé, aucune migration. Maintien facultatif de
+   l’écran allumé préservé sans évolution, libéré à la sortie du
+   mode cuisine. Accueil P14 et fiches inchangés hors accès session.
+   P14 : optimisation ergonomique de l’écran d’accueil.
    Lot 6 : A09 notation personnelle 1 à 5 étoiles, G01 liste de courses
    par recette)
    Notation facultative, jamais automatique, indépendante du statut ;
@@ -45,9 +69,12 @@
 
 var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
+/* V1.1.0 T07 : session de cuisine temporaire, clé distincte du
+   carnet — jamais incluse dans les sauvegardes/exports JSON. */
+var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.0.1 PWA";
+var APP_VERSION = "V1.1.1 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -680,7 +707,9 @@ function blockUntilOriginalNotebookReread() {
   var fresh = loadState();
   draft = null; draftIsNew = false; draftDirty = false;
   pendingImport = null;
-  endCookingSession();
+  /* V1.1.0 : la session de cuisine est indépendante du carnet ;
+     quitter la vue ne l’efface jamais en silence (T07). */
+  leaveCookingView();
   endShoppingSession();
   if (fresh.status === "ok" || fresh.status === "first") {
     state = fresh;
@@ -734,13 +763,289 @@ var filterStatus = "";
    l’état d’ouverture vit en mémoire et survit aux réaffichages de
    l’accueil (recherche, changement de filtre), sans rien enregistrer. */
 var filtersPanelOpen = false;
-/* Lot 5 — session de cuisine : coches ingrédients (B04) et étapes (D03)
-   uniquement en mémoire, jamais écrites dans la recette ni le carnet.
-   La session vit tant qu’on reste sur la fiche de la recette (fiche <->
-   mode cuisine) ; quitter la fiche la termine et remet les coches à zéro.
-   D08 : maintien de l’écran allumé facultatif, uniquement en mode cuisine,
-   libéré à chaque sortie du mode ; indisponibilité ou refus sans blocage. */
-var cookingSession = null;
+/* Lot 5 + V1.1.0 — session de cuisine.
+   Coches ingrédients (B04) et étapes (D03) jamais écrites dans la
+   recette ni le carnet. V1.1.0 T07 : dès l’entrée en mode cuisine,
+   la session devient la session active unique, conservée
+   temporairement sous SESSION_KEY (clé distincte, hors sauvegardes
+   et exports) : recette, étape courante, coches et chronomètre
+   survivent à la navigation, à l’interruption et à la fermeture.
+   T08 : seule la fin explicite (confirmée) l’efface et remet tout
+   à zéro. Commencer sur une autre recette alors qu’une session est
+   active demande confirmation, jamais d’écrasement silencieux.
+   Avant l’entrée en mode cuisine, les coches de fiche restent une
+   session d’affichage éphémère, comme au lot 5.
+   D08 : maintien de l’écran allumé facultatif, uniquement en mode
+   cuisine, libéré à chaque sortie du mode ; mécanisme inchangé. */
+var cookingSession = null;       /* session affichée (active ou éphémère) */
+var activeCookingSession = null; /* session active conservée (T07) */
+var cookingTimerInterval = null;
+var cookingSessionPersistFailed = false;
+/* W110-03 : "read" = session enregistrée non lue (lecture échouée),
+   "invalid" = contenu illisible ; dans les deux cas aucune écriture
+   de session ne doit la remplacer en silence. */
+var cookingSessionBlocked = null;
+function newCookingSession(id, title) {
+  return {
+    recipeId: id, recipeTitle: title || "", recipeFingerprint: "",
+    active: false,
+    stepIndex: 0, inCookingMode: false,
+    checkedIngredients: {}, doneSteps: {},
+    timerStartedAt: null, timerAccumulatedMs: 0, timerRunning: false,
+    wakeLockWanted: false, wakeLock: null, wakeLockPending: null,
+    wakeLockState: wakeLockSupported() ? "off" : "unavailable"
+  };
+}
+function sanitizeSessionChecks(obj) {
+  var out = {};
+  if (obj && typeof obj === "object")
+    Object.keys(obj).forEach(function (k) {
+      if (/^\d+$/.test(k) && obj[k] === true) out[k] = true;
+    });
+  return out;
+}
+/* W110-01 : empreinte simple du seul contenu auquel les coches se
+   rapportent par position — lignes d’ingrédients et étapes de la
+   chronologie (moment, intitulé, texte). Titre, tuiles/réglages,
+   note, favori, catégories, prix et statut n’y figurent pas : les
+   changer pendant une session ne bloque rien. Aucun rapprochement
+   ni recalcul des coches : en cas de différence, décision explicite
+   du cuisinier (coches remises à zéro ou fin de session). */
+function cookingRecipeFingerprint(recipe) {
+  if (!recipe) return "";
+  var content = JSON.stringify({
+    ingredients: recipe.ingredients || [],
+    timeline: (recipe.timeline || []).map(function (step) {
+      return { time: step.time || "", title: step.title || "",
+        text: step.text || "" };
+    })
+  });
+  var hash = 5381;
+  for (var i = 0; i < content.length; i++)
+    hash = ((hash << 5) + hash + content.charCodeAt(i)) >>> 0;
+  return "fp" + content.length + "-" + hash.toString(16);
+}
+function cookingSessionHasProgress(session) {
+  return !!session && (session.stepIndex > 0 ||
+    Object.keys(session.checkedIngredients || {}).length > 0 ||
+    Object.keys(session.doneSteps || {}).length > 0);
+}
+function cookingSessionIncompatible(session, recipe) {
+  if (!session || !session.active || !recipe ||
+      session.recipeId !== recipe.id) return false;
+  /* Session d’avant W110-01, sans empreinte : si une progression
+     existe, son attribution est invérifiable, même décision exigée ;
+     sans progression, l’empreinte est adoptée à la reprise. */
+  if (!session.recipeFingerprint)
+    return cookingSessionHasProgress(session);
+  return session.recipeFingerprint !==
+    cookingRecipeFingerprint(recipe);
+}
+function readStoredCookingSession() {
+  var got = storageGet(SESSION_KEY);
+  if (!got.ok) return { status: "read", session: null };
+  if (got.value === null) return { status: "none", session: null };
+  var parsed;
+  try { parsed = JSON.parse(got.value); }
+  catch (e) { return { status: "invalid", session: null }; }
+  if (!parsed || parsed.version !== 1 ||
+      typeof parsed.recipeId !== "string" || !parsed.recipeId)
+    return { status: "invalid", session: null };
+  var session = newCookingSession(parsed.recipeId,
+    typeof parsed.recipeTitle === "string" ? parsed.recipeTitle : "");
+  session.active = true;
+  session.recipeFingerprint =
+    typeof parsed.recipeFingerprint === "string"
+      ? parsed.recipeFingerprint : "";
+  session.stepIndex = Number.isInteger(parsed.stepIndex) &&
+    parsed.stepIndex >= 0 ? parsed.stepIndex : 0;
+  session.checkedIngredients =
+    sanitizeSessionChecks(parsed.checkedIngredients);
+  session.doneSteps = sanitizeSessionChecks(parsed.doneSteps);
+  session.timerAccumulatedMs =
+    typeof parsed.timerAccumulatedMs === "number" &&
+    isFinite(parsed.timerAccumulatedMs) &&
+    parsed.timerAccumulatedMs > 0 ? parsed.timerAccumulatedMs : 0;
+  session.timerRunning = parsed.timerRunning === true &&
+    typeof parsed.timerStartedAt === "number" &&
+    isFinite(parsed.timerStartedAt);
+  session.timerStartedAt = session.timerRunning
+    ? parsed.timerStartedAt : null;
+  return { status: "ok", session: session };
+}
+function loadStoredCookingSession() {
+  var read = readStoredCookingSession();
+  /* W110-03 : lecture échouée ou contenu illisible, la session
+     enregistrée est signalée et conservée telle quelle ; elle ne
+     sera ni remplacée ni effacée sans relecture réussie constatant
+     son état réel, ou effacement explicite du contenu illisible. */
+  cookingSessionBlocked =
+    (read.status === "read" || read.status === "invalid")
+      ? read.status : null;
+  return read.session;
+}
+function rereadCookingSession() {
+  var read = readStoredCookingSession();
+  if (read.status === "read" || read.status === "invalid") {
+    cookingSessionBlocked = read.status;
+    notice = { type: "err", text: "Session de cuisine toujours " +
+      "non lue sur cet appareil : rien n’a été écrasé. Réessaie la " +
+      "relecture quand le stockage redevient accessible." };
+    return false;
+  }
+  /* État réel constaté et adopté ; l’action bloquée n’est jamais
+     rejouée automatiquement, le cuisinier refait son geste. */
+  cookingSessionBlocked = null;
+  cookingSessionPersistFailed = false;
+  activeCookingSession = read.session;
+  cookingSession = read.session;
+  notice = { type: "ok", text: read.session
+    ? "Session de cuisine relue : son état réel est affiché " +
+      "ci-dessous, rien n’a été écrasé."
+    : "Relecture réussie : aucune session de cuisine n’est " +
+      "enregistrée sur cet appareil." };
+  return true;
+}
+function persistCookingSession() {
+  if (!activeCookingSession) return true;
+  /* W110-03 filet central : tant que la session enregistrée n’a pas
+     été relue, aucune écriture ne peut l’écraser. */
+  if (cookingSessionBlocked) {
+    cookingSessionPersistFailed = true;
+    return false;
+  }
+  var session = activeCookingSession;
+  var res = storageSet(SESSION_KEY, JSON.stringify({
+    version: 1, recipeId: session.recipeId,
+    recipeTitle: session.recipeTitle || "",
+    recipeFingerprint: session.recipeFingerprint || "",
+    stepIndex: session.stepIndex,
+    checkedIngredients: session.checkedIngredients,
+    doneSteps: session.doneSteps,
+    timerStartedAt: session.timerStartedAt,
+    timerAccumulatedMs: session.timerAccumulatedMs,
+    timerRunning: session.timerRunning,
+    updatedAt: new Date().toISOString()
+  }));
+  cookingSessionPersistFailed = !res.ok;
+  /* W110-03 : écriture faite mais relecture de vérification
+     impossible, l’état réel est incertain — mêmes blocage et
+     relecture exigée qu’une lecture échouée. */
+  if (!res.ok && res.phase === "verify")
+    cookingSessionBlocked = "read";
+  return res.ok;
+}
+function cookingSessionPersistWarningHtml() {
+  /* W110-04 : avertissement durable, présent dans le DOM dès
+     l’affichage (masqué si tout va bien) pour apparaître
+     immédiatement, sans réaffichage, dès qu’une conservation
+     échoue — fiche, accueil et mode cuisine. Il persiste tant
+     qu’un enregistrement réussi ne l’a pas levé. */
+  return '<div class="notice err cooking-session-persist-warning' +
+    (cookingSessionPersistFailed ? "" : " hidden") +
+    '" id="session-persist-warning" role="alert">' +
+    "Modification de session n’a pas pu être conservée sur cet " +
+    "appareil : la session reste utilisable maintenant, mais une " +
+    "fermeture peut perdre ce changement. " +
+    '<button class="btn small-btn cooking-session-retry" ' +
+    'id="btn-session-persist-retry" type="button">' +
+    "Réessayer l’enregistrement</button></div>";
+}
+function updateSessionPersistWarning() {
+  var el = document.getElementById("session-persist-warning");
+  if (!el) return;
+  if (cookingSessionPersistFailed) el.classList.remove("hidden");
+  else el.classList.add("hidden");
+}
+function cookingSessionBlockedHtml() {
+  if (!cookingSessionBlocked) return "";
+  var invalid = cookingSessionBlocked === "invalid";
+  var html = '<section class="card cooking-session-banner ' +
+    'cooking-session-blocked no-print" ' +
+    'aria-label="Session de cuisine non lue">' +
+    '<div class="cooking-session-title">' +
+    (invalid ? "Session de cuisine illisible"
+      : "Session de cuisine non lue") + "</div>" +
+    '<p class="hint">La session enregistrée n’a pas pu être lue ' +
+    "sur cet appareil. Elle est conservée telle quelle et ne sera " +
+    "pas remplacée en silence : relis-la pour constater son état " +
+    "réel avant de commencer ou reprendre une session.</p>" +
+    '<div class="cooking-session-actions">' +
+    '<button class="btn primary cooking-session-btn" ' +
+    'id="btn-session-reread" type="button">' +
+    "Relire la session</button>";
+  if (invalid)
+    html += '<button class="btn danger cooking-session-btn" ' +
+      'id="btn-session-erase-invalid" type="button">' +
+      "Effacer cette session illisible</button>";
+  return html + "</div></section>";
+}
+function eraseStoredCookingSession() {
+  /* W110-02 : effacement vérifié par relecture, comme les
+     écritures. Refus ou effacement silencieux sans effet :
+     l’échec est constaté, jamais annoncé comme une fin. */
+  try { localStorage.removeItem(SESSION_KEY); }
+  catch (e) { return false; }
+  var back = storageGet(SESSION_KEY);
+  return back.ok && back.value === null;
+}
+function cookingElapsedMs(session, now) {
+  if (!session) return 0;
+  var elapsed = session.timerAccumulatedMs || 0;
+  if (session.timerRunning && session.timerStartedAt !== null)
+    elapsed += Math.max(0, (now || Date.now()) - session.timerStartedAt);
+  return Math.max(0, elapsed);
+}
+function formatCookingElapsed(ms) {
+  var totalSeconds = Math.floor(Math.max(0, ms) / 1000);
+  var hours = Math.floor(totalSeconds / 3600);
+  var minutes = Math.floor((totalSeconds % 3600) / 60);
+  var seconds = totalSeconds % 60;
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  return hours > 0
+    ? hours + ":" + pad(minutes) + ":" + pad(seconds)
+    : pad(minutes) + ":" + pad(seconds);
+}
+function cookingTimerStarted(session) {
+  return !!session && (session.timerRunning ||
+    session.timerAccumulatedMs > 0);
+}
+function stopCookingTimerDisplay() {
+  if (cookingTimerInterval !== null) {
+    clearInterval(cookingTimerInterval);
+    cookingTimerInterval = null;
+  }
+}
+function updateCookingElapsedDisplay() {
+  var el = document.getElementById("cooking-elapsed");
+  if (el && cookingSession)
+    el.textContent = formatCookingElapsed(
+      cookingElapsedMs(cookingSession));
+}
+function startCookingTimerDisplay() {
+  stopCookingTimerDisplay();
+  updateCookingElapsedDisplay();
+  if (!cookingSession || !cookingSession.inCookingMode ||
+      !cookingSession.timerRunning) return;
+  /* Un seul affichage du temps écoulé, mis à jour en place sans
+     réaffichage : ni position, ni focus, ni coches perturbés. */
+  cookingTimerInterval = setInterval(updateCookingElapsedDisplay, 1000);
+  if (cookingTimerInterval && cookingTimerInterval.unref)
+    cookingTimerInterval.unref();
+}
+function toggleCookingTimer() {
+  if (!cookingSession || !cookingSession.active) return;
+  var session = cookingSession;
+  if (session.timerRunning) {
+    session.timerAccumulatedMs = cookingElapsedMs(session);
+    session.timerRunning = false;
+    session.timerStartedAt = null;
+  } else {
+    session.timerStartedAt = Date.now();
+    session.timerRunning = true;
+  }
+  persistCookingSession();
+}
 /* Lot 6 — G01 liste de courses : coches uniquement en mémoire, jamais
    écrites dans la recette ni le carnet. La session vit tant qu’on reste
    sur la fiche ou sa liste ; quitter la fiche la remet à zéro. */
@@ -757,17 +1062,30 @@ function wakeLockSupported() {
   return typeof navigator !== "undefined" && !!navigator.wakeLock &&
     typeof navigator.wakeLock.request === "function";
 }
-function ensureCookingSession(id) {
-  if (cookingSession && cookingSession.recipeId !== id) endCookingSession();
-  if (!cookingSession) {
-    cookingSession = {
-      recipeId: id, stepIndex: 0, inCookingMode: false,
-      checkedIngredients: {}, doneSteps: {},
-      wakeLockWanted: false, wakeLock: null, wakeLockPending: null,
-      wakeLockState: wakeLockSupported() ? "off" : "unavailable"
-    };
+function ensureCookingSession(id, title) {
+  if (cookingSession && cookingSession.recipeId === id) {
+    if (title) cookingSession.recipeTitle = title;
+    return cookingSession;
   }
+  if (activeCookingSession && activeCookingSession.recipeId === id) {
+    cookingSession = activeCookingSession;
+    if (title) cookingSession.recipeTitle = title;
+    return cookingSession;
+  }
+  /* Fiche d’une autre recette : session d’affichage éphémère, la
+     session active éventuelle reste conservée telle quelle. */
+  cookingSession = newCookingSession(id, title);
   return cookingSession;
+}
+function activateCookingSession(session, title, recipe) {
+  if (title) session.recipeTitle = title;
+  if (recipe) session.recipeFingerprint =
+    cookingRecipeFingerprint(recipe);
+  session.active = true;
+  activeCookingSession = session;
+  cookingSession = session;
+  persistCookingSession();
+  return session;
 }
 function releaseCookingWakeLock() {
   if (!cookingSession) return;
@@ -787,11 +1105,241 @@ function releaseCookingWakeLock() {
     } catch (e) { /* libération déjà faite par le système : rien à faire */ }
   }
 }
-function endCookingSession() {
+function leaveCookingView() {
+  /* Navigation ou interruption : la session active est conservée
+     (T07), seule la vue éphémère est abandonnée ; le maintien de
+     l’écran est libéré comme à chaque sortie du mode cuisine. */
+  stopCookingTimerDisplay();
   if (!cookingSession) return;
+  cookingSession.inCookingMode = false;
   releaseCookingWakeLock();
-  cookingSession = null;
+  if (!cookingSession.active) cookingSession = null;
 }
+function endCookingSession() {
+  /* T08/W110-02 : fin explicite uniquement (appelée après
+     confirmation). L’effacement est tenté et vérifié d’abord :
+     s’il échoue, la session reste active et affichée comme telle,
+     l’échec est signalé et un nouvel essai reste possible —
+     jamais de fin annoncée puis de réapparition silencieuse. */
+  if (!eraseStoredCookingSession()) {
+    notice = { type: "err", text: "La session de cuisine n’a pas " +
+      "pu être effacée sur cet appareil : elle est toujours " +
+      "active et n’est pas terminée. Réessaie « Terminer la " +
+      "session » quand le stockage redevient accessible." };
+    return false;
+  }
+  stopCookingTimerDisplay();
+  if (cookingSession) {
+    cookingSession.inCookingMode = false;
+    releaseCookingWakeLock();
+  }
+  if (activeCookingSession &&
+      activeCookingSession !== cookingSession) {
+    activeCookingSession.inCookingMode = false;
+  }
+  activeCookingSession = null;
+  /* Une session d’affichage éphémère d’une autre fiche survit :
+     seule la session active terminée est remise à zéro. */
+  if (cookingSession && cookingSession.active) cookingSession = null;
+  cookingSessionPersistFailed = false;
+  /* Effacement vérifié : l’état réel est établi, plus de blocage. */
+  cookingSessionBlocked = null;
+  return true;
+}
+function confirmEndCookingSession() {
+  if (!activeCookingSession) return false;
+  var title = activeCookingSession.recipeTitle || "cette recette";
+  if (!window.confirm("Terminer la session de cuisine de « " + title +
+      " » et remettre coches, étape et chronomètre à zéro ? " +
+      "La recette ne sera pas modifiée."))
+    return false;
+  if (!endCookingSession()) return false;
+  notice = { type: "ok",
+    text: "Session de cuisine terminée et remise à zéro." };
+  return true;
+}
+function eraseInvalidCookingSession() {
+  /* W110-03 : seul effacement possible sans relecture réussie,
+     explicite et confirmé, du contenu constaté illisible. */
+  if (cookingSessionBlocked !== "invalid") return false;
+  if (!window.confirm("Effacer définitivement cette session de " +
+      "cuisine illisible ? Son contenu ne peut pas être relu ; " +
+      "aucune recette ne sera modifiée."))
+    return false;
+  if (!eraseStoredCookingSession()) {
+    notice = { type: "err", text: "La session illisible n’a pas " +
+      "pu être effacée sur cet appareil : elle est toujours là. " +
+      "Réessaie quand le stockage redevient accessible." };
+    return false;
+  }
+  cookingSessionBlocked = null;
+  cookingSessionPersistFailed = false;
+  activeCookingSession = null;
+  if (cookingSession && cookingSession.active) cookingSession = null;
+  notice = { type: "ok",
+    text: "Session de cuisine illisible effacée." };
+  return true;
+}
+function resumeSessionResettingChecks() {
+  /* W110-01 : décision explicite du cuisinier — reprendre la
+     session devenue incompatible en repartant des coches et de
+     l’étape à zéro, chronomètre conservé, sans aucun
+     rapprochement avec les anciennes positions. */
+  var session = activeCookingSession;
+  if (!session) return false;
+  var recipe = findRecipe(session.recipeId);
+  if (!recipe) return false;
+  session.checkedIngredients = {};
+  session.doneSteps = {};
+  session.stepIndex = 0;
+  session.recipeTitle = recipe.title;
+  session.recipeFingerprint = cookingRecipeFingerprint(recipe);
+  cookingSession = session;
+  persistCookingSession();
+  renderCookingMode(recipe.id);
+  return true;
+}
+function cookingSessionBannerHtml() {
+  var html = cookingSessionBlockedHtml();
+  if (!activeCookingSession) {
+    if (html) html += cookingSessionPersistWarningHtml();
+    return html;
+  }
+  var session = activeCookingSession;
+  var recipe = (typeof data !== "undefined" && data)
+    ? findRecipe(session.recipeId) : null;
+  var title = recipe ? recipe.title : (session.recipeTitle || "");
+  var incompatible = cookingSessionIncompatible(session, recipe);
+  var details = [];
+  if (cookingTimerStarted(session))
+    details.push("Temps écoulé : " +
+      formatCookingElapsed(cookingElapsedMs(session)) +
+      (session.timerRunning ? "" : " (en pause)"));
+  /* W110-01 : incompatible, ni étape ni confirmations ne sont
+     affichées — elles ne doivent pas être attribuées aux
+     nouvelles positions. */
+  if (!incompatible && recipe && recipe.timeline &&
+      recipe.timeline.length) {
+    var stepNo = Math.min(session.stepIndex + 1, recipe.timeline.length);
+    var doneCount = recipe.timeline.filter(function (st, i) {
+      return session.doneSteps[i];
+    }).length;
+    details.push("Étape " + stepNo + " sur " + recipe.timeline.length +
+      " · " + doneCount + " confirmée(s)");
+  }
+  html += '<section class="card cooking-session-banner no-print" ' +
+    'aria-label="Session de cuisine en cours">' +
+    '<div class="cooking-session-title">Session de cuisine en cours</div>' +
+    '<div class="cooking-session-recipe">' + esc(title) + "</div>";
+  if (details.length)
+    html += '<div class="cooking-session-details">' +
+      esc(details.join(" · ")) + "</div>";
+  if (incompatible)
+    html += '<p class="hint">La recette a changé depuis le début ' +
+      "de cette session (ingrédients ou chronologie modifiés, " +
+      "réorganisés ou restaurés) : la session est incompatible " +
+      "avec son contenu actuel, et ses confirmations ne seront " +
+      "pas attribuées à d’autres étapes ou ingrédients. " +
+      "Reprends en remettant les coches à zéro, ou termine la " +
+      "session ; sans décision, elle est conservée telle quelle.</p>";
+  else if (!recipe)
+    html += '<p class="hint">Cette recette n’est plus dans le carnet ' +
+      "(corbeille ou restauration) : la session est conservée, " +
+      "termine-la quand tu le décides.</p>";
+  html += cookingSessionPersistWarningHtml();
+  html += '<div class="cooking-session-actions">';
+  if (recipe && incompatible && !cookingSessionBlocked)
+    html += '<button class="btn primary cooking-session-btn" ' +
+      'id="btn-session-reset-checks" type="button">' +
+      "Reprendre, coches remises à zéro</button>";
+  else if (recipe && !cookingSessionBlocked)
+    html += '<button class="btn primary cooking-session-btn" ' +
+      'id="btn-session-resume" type="button">Reprendre la session</button>';
+  html += '<button class="btn cooking-session-btn" ' +
+    'id="btn-session-end" type="button">Terminer la session</button>' +
+    "</div></section>";
+  return html;
+}
+function bindCookingSessionAlerts(rerender, retryRerender) {
+  var reread = document.getElementById("btn-session-reread");
+  if (reread) reread.addEventListener("click", function () {
+    rereadCookingSession();
+    rerender();
+  });
+  var erase = document.getElementById("btn-session-erase-invalid");
+  if (erase) erase.addEventListener("click", function () {
+    eraseInvalidCookingSession();
+    rerender();
+  });
+  var retry = document.getElementById("btn-session-persist-retry");
+  if (retry) retry.addEventListener("click", function () {
+    persistCookingSession();
+    (retryRerender || rerender)();
+  });
+}
+function bindCookingSessionBanner(rerender) {
+  bindCookingSessionAlerts(rerender);
+  var resume = document.getElementById("btn-session-resume");
+  if (resume) resume.addEventListener("click", function () {
+    if (activeCookingSession)
+      enterCookingMode(activeCookingSession.recipeId);
+  });
+  var reset = document.getElementById("btn-session-reset-checks");
+  if (reset) reset.addEventListener("click", function () {
+    resumeSessionResettingChecks();
+  });
+  var end = document.getElementById("btn-session-end");
+  if (end) end.addEventListener("click", function () {
+    /* W110-02 : réafficher en cas de fin ou d’échec, pour montrer
+       l’erreur et la session toujours active ; annuler ne change
+       rien à l’écran. */
+    var noticeBefore = notice;
+    if (confirmEndCookingSession() || notice !== noticeBefore)
+      rerender();
+  });
+}
+function enterCookingMode(id) {
+  var r = findRecipe(id);
+  if (!r) { renderHome(); return false; }
+  /* W110-03 : session enregistrée non lue, aucune écriture avant
+     relecture réussie. La tentative déclenche la relecture ; si
+     elle réussit, l’état réel est adopté et l’action n’est pas
+     rejouée automatiquement. */
+  if (cookingSessionBlocked) {
+    if (cookingSessionBlocked === "read") rereadCookingSession();
+    else notice = { type: "err", text: "Session de cuisine " +
+      "illisible conservée telle quelle : relis-la ou efface-la " +
+      "explicitement ci-dessous avant de commencer une session." };
+    renderRecipe(id);
+    return false;
+  }
+  if (activeCookingSession && activeCookingSession.recipeId !== id) {
+    var otherTitle = activeCookingSession.recipeTitle ||
+      "une autre recette";
+    if (!window.confirm("Une session de cuisine est en cours sur « " +
+        otherTitle + " ». La terminer et commencer une session sur « " +
+        r.title + " » ? Ses coches et son chronomètre seront remis " +
+        "à zéro, sans modifier aucune recette."))
+      return false;
+    /* W110-02 : si l’effacement échoue, ne rien commencer. */
+    if (!endCookingSession()) { renderRecipe(id); return false; }
+  }
+  if (activeCookingSession &&
+      cookingSessionIncompatible(activeCookingSession, r)) {
+    notice = { type: "err", text: "La recette a changé depuis le " +
+      "début de cette session : elle est incompatible avec son " +
+      "contenu actuel. Reprends en remettant les coches à zéro, " +
+      "ou termine la session ci-dessous." };
+    renderRecipe(id);
+    return false;
+  }
+  var session = ensureCookingSession(r.id, r.title);
+  activateCookingSession(session, r.title, r);
+  renderCookingMode(r.id);
+  return true;
+}
+activeCookingSession = loadStoredCookingSession();
+cookingSession = activeCookingSession;
 function requestCookingWakeLock() {
   if (!cookingSession) return Promise.resolve(false);
   var session = cookingSession;
@@ -864,8 +1412,13 @@ function cookingVisibilityChanged() {
   });
 }
 if (typeof document !== "undefined" &&
-    typeof document.addEventListener === "function")
+    typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", cookingVisibilityChanged);
+  /* T07 : au retour au premier plan, le temps écoulé affiché est
+     recalculé depuis l’horodatage conservé, sans rien valider. */
+  document.addEventListener("visibilitychange",
+    updateCookingElapsedDisplay);
+}
 function normalizeText(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -1147,7 +1700,7 @@ function persistOrWarn(successText) {
 /* ---------- Écran de récupération (W01) ---------- */
 function renderRecovery() {
   if (blockWhileImportUncertain()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
   renderNav();
@@ -1207,7 +1760,7 @@ function renderRecovery() {
 /* ---------- Accueil : Recettes ---------- */
 function renderHome() {
   if (blockWhileImportUncertain()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
   currentTab = "recettes";
@@ -1219,7 +1772,7 @@ function renderHome() {
     '<button class="import-recipe-btn" id="btn-import-recipe" type="button" aria-label="Importer une recette">Importer</button>' +
     "</div>" +
     '<input type="file" id="file-import-recipe" accept=".json,application/json" class="hidden">' +
-    noticeHtml();
+    noticeHtml() + cookingSessionBannerHtml();
   if (state.error && state.status !== "ok")
     html += '<div class="notice err">' + esc(state.error) + "</div>";
   html += '<label class="hidden" for="search">Rechercher</label>' +
@@ -1281,6 +1834,7 @@ function renderHome() {
   html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   bindUnsavedBanner();
+  bindCookingSessionBanner(renderHome);
   var search = document.getElementById("search");
   search.addEventListener("input", function () {
     searchQuery = search.value;
@@ -1348,7 +1902,7 @@ function renderHome() {
 }
 
 /* ---------- Fiche recette ---------- */
-function ingredientsSection(items, checkable) {
+function ingredientsSection(items, checkable, hideChecks) {
   if (!items.length) return "";
   var html = "<h2>Ingrédients</h2>" + '<div class="card">';
   var inList = false;
@@ -1361,7 +1915,9 @@ function ingredientsSection(items, checkable) {
       /* B04 : grande case tactile, session seulement, recette intacte.
          La fiche imprimable et la prévisualisation restent sans cases. */
       if (inList) { html += "</ul>"; inList = false; }
-      var checked = !!(cookingSession &&
+      /* W110-01 : session incompatible, aucune coche affichée —
+         elle ne doit pas être attribuée à un autre ingrédient. */
+      var checked = !hideChecks && !!(cookingSession &&
         cookingSession.checkedIngredients[index]);
       html += '<button class="ingredient-check' + (checked ? " done" : "") +
         '" type="button" data-ingredient-index="' + index +
@@ -1416,7 +1972,8 @@ function recipeContentHtml(r, checkableIngredients, ratingHtml) {
         '<div class="price-note">Coût estimé</div>';
     html += "</section>";
   }
-  html += ingredientsSection(r.ingredients, checkableIngredients);
+  html += ingredientsSection(r.ingredients, checkableIngredients,
+    cookingSessionIncompatible(cookingSession, r));
   html += listSection("Préparation", r.preparation);
 
   if (r.tiles.length) {
@@ -1492,9 +2049,10 @@ function renderRecipe(id) {
   if (blockWhileImportUncertain()) return;
   var r = findRecipe(id);
   if (!r) { renderHome(); return; }
-  ensureCookingSession(r.id);
+  ensureCookingSession(r.id, r.title);
   ensureShoppingSession(r.id);
   cookingSession.inCookingMode = false;
+  stopCookingTimerDisplay();
   releaseCookingWakeLock();
   collectCurrentSection = null;
   renderNav();
@@ -1504,7 +2062,8 @@ function renderRecipe(id) {
     '<button class="cooking-mode-btn" id="btn-cooking-mode" type="button">Mode cuisine</button>' +
     '<button class="actions-jump" id="btn-actions-top" type="button" ' +
     'aria-label="Aller aux actions en bas de la recette">Actions ↓</button></span></div>' +
-    noticeHtml() + recipeContentHtml(r, true, ratingSectionHtml(r));
+    noticeHtml() + cookingSessionBannerHtml() +
+    recipeContentHtml(r, true, ratingSectionHtml(r));
   html += '<div class="toolbar no-print" id="recipe-actions">' +
     '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
     '<button class="btn" id="btn-shopping-list">Liste de courses</button>' +
@@ -1517,9 +2076,10 @@ function renderRecipe(id) {
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
+  bindCookingSessionBanner(function () { renderRecipe(r.id); });
   document.getElementById("btn-back").addEventListener("click", renderHome);
   document.getElementById("btn-cooking-mode").addEventListener("click", function () {
-    renderCookingMode(r.id);
+    enterCookingMode(r.id);
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-rating]"),
     function (el) {
@@ -1554,10 +2114,23 @@ function renderRecipe(id) {
   Array.prototype.forEach.call(app.querySelectorAll("[data-ingredient-index]"),
     function (el) {
       el.addEventListener("click", function () {
+        /* W110-01 : session incompatible, ne rien cocher avant la
+           décision explicite affichée dans la bannière. */
+        if (cookingSessionIncompatible(cookingSession, r)) {
+          renderRecipe(r.id);
+          return;
+        }
         var index = el.getAttribute("data-ingredient-index");
         if (cookingSession.checkedIngredients[index])
           delete cookingSession.checkedIngredients[index];
         else cookingSession.checkedIngredients[index] = true;
+        /* T07 : coche conservée si la session est active.
+           W110-04 : avertissement immédiat en place si la
+           conservation échoue, sans réafficher la fiche. */
+        if (cookingSession.active) {
+          persistCookingSession();
+          updateSessionPersistWarning();
+        }
         /* W80-01 : mise à jour de la seule case, sans re-rendu de la
            fiche — la position de défilement est conservée. */
         var checked = !!cookingSession.checkedIngredients[index];
@@ -1794,10 +2367,19 @@ function renderShoppingList(id) {
   });
 }
 
-/* ---------- Lot 5 : mode cuisine (D02/D03/D08) ---------- */
+/* ---------- Mode cuisine : lot 5 + V1.1.0 T01–T08 ----------
+   Temps écoulé et progression indépendants : le chronomètre,
+   déclenché manuellement, ne valide aucune étape, ne bloque rien
+   et ne recalcule ni durées, ni températures, ni chronologie.
+   Navigation libre, confirmation manuelle décochable, étape
+   suivante discrète, chronologie complète accessible, session
+   conservée et reprise (T07), fin explicite (T08). */
 function exitCookingMode(id) {
+  /* Sortie du mode : retour fiche, session active conservée,
+     maintien de l’écran libéré. */
   if (cookingSession) {
     cookingSession.inCookingMode = false;
+    stopCookingTimerDisplay();
     releaseCookingWakeLock();
   }
   renderRecipe(id);
@@ -1806,22 +2388,46 @@ function renderCookingMode(id) {
   if (blockWhileImportUncertain()) return;
   var r = findRecipe(id);
   if (!r) { renderHome(); return; }
-  ensureCookingSession(r.id);
-  cookingSession.inCookingMode = true;
+  if (activeCookingSession && activeCookingSession.recipeId !== id) {
+    /* Jamais d’écrasement silencieux : retour à la fiche, où la
+       bannière propose de reprendre ou terminer la session. */
+    notice = { type: "err", text: "Une session de cuisine est déjà " +
+      "en cours sur une autre recette : elle est conservée. " +
+      "Reprends-la ou termine-la avant d’en commencer une autre." };
+    renderRecipe(id);
+    return;
+  }
+  if (cookingSessionBlocked && !activeCookingSession) {
+    /* W110-03 : pas d’activation tant que la session enregistrée
+       n’a pas été relue ; décision sur la fiche. */
+    renderRecipe(id);
+    return;
+  }
+  if (activeCookingSession &&
+      cookingSessionIncompatible(activeCookingSession, r)) {
+    /* W110-01 : décision explicite sur la fiche avant reprise. */
+    renderRecipe(id);
+    return;
+  }
+  var session = ensureCookingSession(r.id, r.title);
+  if (!session.active) activateCookingSession(session, r.title, r);
+  session.inCookingMode = true;
   collectCurrentSection = null;
   renderNav();
   var steps = r.timeline || [];
-  if (cookingSession.stepIndex >= steps.length)
-    cookingSession.stepIndex = Math.max(0, steps.length - 1);
-  var index = cookingSession.stepIndex;
-  var doneCount = steps.filter(function (s, i) {
-    return cookingSession.doneSteps[i];
+  if (session.stepIndex >= steps.length)
+    session.stepIndex = Math.max(0, steps.length - 1);
+  if (session.stepIndex < 0) session.stepIndex = 0;
+  var index = session.stepIndex;
+  var doneCount = steps.filter(function (st, i) {
+    return session.doneSteps[i];
   }).length;
-  var wakeOn = cookingSession.wakeLockState === "on" ||
-    cookingSession.wakeLockState === "pending";
+  var wakeOn = session.wakeLockState === "on" ||
+    session.wakeLockState === "pending";
   var wakeLabel = wakeOn
     ? "Garder l’écran allumé : oui"
     : "Garder l’écran allumé : non";
+  var timerOn = cookingTimerStarted(session);
   var html = '<div class="top-row no-print">' +
     '<button class="back" id="btn-cooking-quit" type="button">‹ Quitter</button>' +
     '<span class="cooking-progress-label">' +
@@ -1829,19 +2435,52 @@ function renderCookingMode(id) {
       : "Mode cuisine") + "</span></div>" +
     noticeHtml() +
     '<p class="subtitle cooking-recipe-title">' + esc(r.title) + "</p>";
+  /* T01/T02/T03 : temps écoulé, seulement s’il est activé, distinct
+     du moment prévu affiché dans la carte d’étape. Sans démarrage,
+     tout le mode cuisine reste pleinement utilisable. */
+  html += '<section class="card cooking-timer no-print" ' +
+    'aria-label="Chronomètre général">' +
+    '<div class="cooking-timer-main">' +
+    '<span class="cooking-timer-label">Temps écoulé</span>' +
+    '<span class="cooking-elapsed" id="cooking-elapsed">' +
+    formatCookingElapsed(cookingElapsedMs(session)) + "</span></div>" +
+    '<button class="btn cooking-timer-btn" id="btn-cooking-timer" ' +
+    'type="button" aria-pressed="' +
+    (session.timerRunning ? "true" : "false") + '">' +
+    (!timerOn ? "Démarrer le chronomètre"
+      : session.timerRunning ? "Pause" : "Reprendre") +
+    "</button>" +
+    '<p class="hint">' + (!timerOn
+      ? "Facultatif : tu peux cuisiner sans chronomètre. "
+      : session.timerRunning ? "Chronomètre en cours. "
+      : "Chronomètre en pause. ") +
+    "Il ne valide aucune étape et ne bloque rien.</p></section>";
+  html += cookingSessionBlockedHtml() +
+    cookingSessionPersistWarningHtml();
+  if (r.tiles && r.tiles.length) {
+    html += '<div class="chips cooking-settings" ' +
+      'aria-label="Réglages de cuisson">';
+    r.tiles.forEach(function (t) {
+      html += '<span class="chip ' + esc(t.kind) + '">' +
+        esc(t.title) + (t.mode ? " · " + esc(t.mode) : "") +
+        (t.temp ? " · " + esc(t.temp) + " °C" : "") + "</span>";
+    });
+    html += "</div>";
+  }
   if (steps.length) {
     html += '<div class="cooking-progress" role="img" aria-label="Progression : ' +
       doneCount + " étape(s) terminée(s) sur " + steps.length + '">';
-    steps.forEach(function (s, i) {
+    steps.forEach(function (st, i) {
       html += '<span class="cooking-dot' +
-        (cookingSession.doneSteps[i] ? " done" : "") +
+        (session.doneSteps[i] ? " done" : "") +
         (i === index ? " current" : "") + '">' +
-        (cookingSession.doneSteps[i] ? "✓" : (i + 1)) + "</span>";
+        (session.doneSteps[i] ? "✓" : (i + 1)) + "</span>";
     });
     html += "</div>";
     var step = steps[index];
-    var done = !!cookingSession.doneSteps[index];
+    var done = !!session.doneSteps[index];
     html += '<section class="step-card cooking-step' + (done ? " done" : "") + '">' +
+      '<div class="cooking-planned-label">Moment prévu</div>' +
       '<div class="when">' + esc(step.time) + "</div>";
     if (step.title)
       html += '<div class="step-title">' + esc(step.title) + "</div>";
@@ -1853,31 +2492,72 @@ function renderCookingMode(id) {
       '<button class="cooking-done-btn' + (done ? " done" : "") +
       '" id="btn-cooking-done" type="button" aria-pressed="' +
       (done ? "true" : "false") + '">' +
-      (done ? "✓ Étape terminée" : "Marquer comme terminée") +
-      "</button></section>" +
-      '<div class="cooking-nav no-print">' +
+      (done ? "✓ Étape terminée" : "Confirmer : action réalisée") +
+      "</button>" +
+      (done
+        ? '<p class="hint cooking-done-hint">Confirmée par toi. ' +
+          "Touche à nouveau pour annuler la confirmation.</p>"
+        : "") +
+      "</section>";
+    /* T06 : étape suivante discrète, moment et intitulé seulement. */
+    if (index < steps.length - 1) {
+      var next = steps[index + 1];
+      html += '<p class="cooking-next">Ensuite : ' + esc(next.time) +
+        (next.title ? " — " + esc(next.title) : "") + "</p>";
+    }
+    html += '<div class="cooking-nav no-print">' +
       '<button class="btn cooking-nav-btn" id="btn-cooking-prev" type="button"' +
       (index === 0 ? " disabled" : "") + ">‹ Précédent</button>" +
       '<button class="btn primary cooking-nav-btn" id="btn-cooking-next" type="button"' +
       (index >= steps.length - 1 ? " disabled" : "") + ">Suivant ›</button></div>";
     if (index >= steps.length - 1)
       html += '<p class="subtitle cooking-end">Dernière étape. ' +
-        "Quand tu as fini, touche « Quitter » en haut pour revenir à la fiche.</p>";
+        "Quand tu as fini, termine la session ci-dessous ou touche " +
+        "« Quitter » pour revenir à la fiche sans la terminer.</p>";
+    /* T04 : chronologie complète, accès libre à chaque étape,
+       sans validation imposée des précédentes. */
+    html += '<div class="card cooking-timeline no-print">' +
+      '<button class="btn cooking-timeline-toggle" ' +
+      'id="btn-cooking-timeline" type="button" aria-expanded="false" ' +
+      'aria-controls="cooking-timeline-panel">Chronologie complète</button>' +
+      '<div class="cooking-timeline-panel hidden" ' +
+      'id="cooking-timeline-panel">';
+    steps.forEach(function (st, i) {
+      html += '<button class="cooking-timeline-step' +
+        (i === index ? " current" : "") +
+        (session.doneSteps[i] ? " done" : "") +
+        '" type="button" data-cooking-step="' + i + '"' +
+        (i === index ? ' aria-current="step"' : "") + '>' +
+        '<span class="cooking-timeline-when">' + esc(st.time) + "</span>" +
+        '<span class="cooking-timeline-title">' +
+        esc(st.title || st.text || "") + "</span>" +
+        '<span class="cooking-timeline-state">' +
+        (session.doneSteps[i] ? "✓" : "") + "</span></button>";
+    });
+    html += "</div></div>";
   } else {
     html += '<div class="card cooking-empty"><p style="margin:0">' +
       "Aucune chronologie pour cette recette : il n’y a pas d’étape à " +
       "suivre pas à pas. Tu peux revenir à la fiche avec « Quitter » " +
       "et cocher les ingrédients au fur et à mesure.</p></div>";
   }
+  /* T08 : fin et remise à zéro explicites, confirmées. */
+  html += '<div class="card cooking-session-end no-print">' +
+    '<button class="btn danger cooking-end-btn" ' +
+    'id="btn-cooking-end-session" type="button">' +
+    "Terminer la session</button>" +
+    '<p class="hint">Remet coches, étape et chronomètre à zéro. ' +
+    "Quitter le mode cuisine, naviguer ou fermer l’application " +
+    "conserve au contraire la session pour la reprendre.</p></div>";
   html += '<div class="card cooking-wake no-print">' +
     '<button class="btn cooking-wake-btn" id="btn-cooking-wake" type="button" ' +
     'aria-pressed="' + (wakeOn ? "true" : "false") +
     '">' + wakeLabel + "</button>";
-  if (cookingSession.wakeLockState === "unavailable")
+  if (session.wakeLockState === "unavailable")
     html += '<p class="hint">Maintien de l’écran indisponible sur cet ' +
       "appareil ou ce navigateur : le mode cuisine reste pleinement " +
       "utilisable, l’écran peut simplement s’éteindre tout seul.</p>";
-  else if (cookingSession.wakeLockState === "refused")
+  else if (session.wakeLockState === "refused")
     html += '<p class="hint">Le maintien de l’écran a été refusé par ' +
       "l’appareil : le mode cuisine reste pleinement utilisable, " +
       "tu peux réessayer le bouton.</p>";
@@ -1889,39 +2569,75 @@ function renderCookingMode(id) {
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
+  startCookingTimerDisplay();
   document.getElementById("btn-cooking-quit").addEventListener("click",
     function () { exitCookingMode(r.id); });
+  document.getElementById("btn-cooking-timer").addEventListener("click",
+    function () {
+      toggleCookingTimer();
+      renderCookingMode(r.id);
+    });
+  bindCookingSessionAlerts(function () { renderRecipe(r.id); },
+    function () { renderCookingMode(r.id); });
+  document.getElementById("btn-cooking-end-session")
+    .addEventListener("click", function () {
+      /* W110-02 : échec d’effacement, rester en mode cuisine avec
+         l’erreur affichée et la session toujours active ; annuler
+         ne change rien à l’écran. */
+      var noticeBefore = notice;
+      if (confirmEndCookingSession()) renderRecipe(r.id);
+      else if (notice !== noticeBefore) renderCookingMode(r.id);
+    });
   var doneBtn = document.getElementById("btn-cooking-done");
   if (doneBtn) doneBtn.addEventListener("click", function () {
-    if (cookingSession.doneSteps[index])
-      delete cookingSession.doneSteps[index];
-    else cookingSession.doneSteps[index] = true;
+    /* T05 : confirmation et annulation manuelles uniquement. */
+    if (session.doneSteps[index]) delete session.doneSteps[index];
+    else session.doneSteps[index] = true;
+    persistCookingSession();
     renderCookingMode(r.id);
   });
   var prevBtn = document.getElementById("btn-cooking-prev");
   if (prevBtn) prevBtn.addEventListener("click", function () {
-    if (cookingSession.stepIndex > 0) cookingSession.stepIndex -= 1;
+    if (session.stepIndex > 0) session.stepIndex -= 1;
+    persistCookingSession();
     renderCookingMode(r.id);
   });
   var nextBtn = document.getElementById("btn-cooking-next");
   if (nextBtn) nextBtn.addEventListener("click", function () {
-    if (cookingSession.stepIndex < steps.length - 1)
-      cookingSession.stepIndex += 1;
+    /* T04 : avancer sans confirmer l’étape courante est libre. */
+    if (session.stepIndex < steps.length - 1) session.stepIndex += 1;
+    persistCookingSession();
     renderCookingMode(r.id);
   });
+  var timelineToggle = document.getElementById("btn-cooking-timeline");
+  if (timelineToggle) timelineToggle.addEventListener("click", function () {
+    var panel = document.getElementById("cooking-timeline-panel");
+    var open = panel.classList.contains("hidden");
+    if (open) panel.classList.remove("hidden");
+    else panel.classList.add("hidden");
+    timelineToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  Array.prototype.forEach.call(
+    app.querySelectorAll("[data-cooking-step]"), function (el) {
+      el.addEventListener("click", function () {
+        session.stepIndex = Number(el.getAttribute("data-cooking-step"));
+        persistCookingSession();
+        renderCookingMode(r.id);
+      });
+    });
   document.getElementById("btn-cooking-wake").addEventListener("click",
     function () {
-      if (cookingSession.wakeLockWanted &&
-          (cookingSession.wakeLockState === "on" ||
-           cookingSession.wakeLockState === "pending")) {
+      if (session.wakeLockWanted &&
+          (session.wakeLockState === "on" ||
+           session.wakeLockState === "pending")) {
         /* W80-02 : désactivation possible même pendant une demande
            en cours ; le verrou éventuel sera libéré à l’octroi. */
-        cookingSession.wakeLockWanted = false;
+        session.wakeLockWanted = false;
         releaseCookingWakeLock();
         renderCookingMode(r.id);
         return;
       }
-      cookingSession.wakeLockWanted = true;
+      session.wakeLockWanted = true;
       var wakeRequest = requestCookingWakeLock();
       renderCookingMode(r.id);
       wakeRequest.then(function () {
@@ -1953,7 +2669,7 @@ function storageInfoText() {
 }
 function renderSettings() {
   if (blockWhileImportUncertain()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
   currentTab = "reglages";
@@ -3037,7 +3753,7 @@ function renderEditHub(id) {
   if (blockWhileImportUncertain()) return;
   /* W90-01 : pas d’édition depuis les données provisoires. */
   if (blockUntilOriginalNotebookReread()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
   var existing = id ? findRecipe(id) : null;

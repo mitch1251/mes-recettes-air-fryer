@@ -240,6 +240,38 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
   ul.plain li{font-size:15px}
   .subtitle{font-size:15px}
 }
+
+/* V1.1.0 — Temps et progression en mode cuisine : chronomètre
+   discret, moment prévu distinct, session reprise/terminée,
+   chronologie libre. Cibles tactiles d’au moins 44 px, sélecteurs
+   qualifiés pour que les styles s’appliquent réellement. */
+.cooking-session-banner{border:2px solid var(--vert);background:#f4faf5}
+.cooking-session-title{font-size:15px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--vert-ink)}
+.cooking-session-recipe{font-size:19px;font-weight:800;margin-top:4px;overflow-wrap:anywhere}
+.cooking-session-details{color:var(--muted);font-size:16px;margin-top:4px}
+.cooking-session-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button.btn.cooking-session-btn{flex:1 1 150px;min-height:52px;padding:12px 16px}
+.cooking-timer{display:flex;flex-direction:column;gap:10px;padding:16px 20px}
+.cooking-timer-main{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.cooking-timer-label{font-size:15px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cooking-elapsed{font-size:40px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+button.btn.cooking-timer-btn{width:100%;min-height:52px;padding:12px 16px;font-size:17px}
+.cooking-settings{margin:4px 0 0}
+.cooking-planned-label{font-size:15px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cooking-next{color:var(--muted);font-size:16px;margin:14px 4px 0}
+.cooking-done-hint{text-align:center}
+button.btn.cooking-timeline-toggle{width:100%;min-height:52px;padding:12px 16px;font-size:17px}
+.cooking-timeline-panel{margin-top:10px}
+button.cooking-timeline-step{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;text-align:left;border:0;border-top:1px solid #f0e7d8;background:none;cursor:pointer;font:inherit;font-size:17px;color:inherit;padding:10px 2px}
+button.cooking-timeline-step.current{font-weight:800;color:var(--accent)}
+button.cooking-timeline-step.done .cooking-timeline-title{color:var(--muted)}
+.cooking-timeline-when{flex:none;font-weight:800;min-width:76px}
+.cooking-timeline-title{flex:1;min-width:0;overflow-wrap:anywhere}
+.cooking-timeline-state{flex:none;width:24px;text-align:center;color:var(--vert-ink);font-weight:800}
+button.btn.cooking-end-btn{width:100%;min-height:56px;padding:14px 16px;font-size:17px}
+/* V1.1.1 W110 : avertissements de session, cibles ≥ 44px réellement appliquées. */
+.cooking-session-blocked{border-color:var(--rose)}
+button.btn.cooking-session-retry{min-height:44px;padding:10px 14px;margin-top:8px}
 </style>
 </head>
 <body>
