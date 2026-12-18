@@ -1,7 +1,8 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V1.0.0 PWA (version définitive, consolidation
-   pure de la V0.9.2 publiée et validée : aucune nouvelle fonctionnalité,
-   format de données 6 inchangé, aucune migration supplémentaire.
+/* MES RECETTES AIR FRYER — V1.0.1 PWA (P14 : optimisation ergonomique
+   de l’écran d’accueil uniquement, depuis la V1.0.0 officiellement
+   validée ; aucune nouvelle fonctionnalité métier, fiches de cuisine
+   inchangées, format de données 6 inchangé, aucune migration.
    Lot 6 : A09 notation personnelle 1 à 5 étoiles, G01 liste de courses
    par recette)
    Notation facultative, jamais automatique, indépendante du statut ;
@@ -46,7 +47,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.0.0 PWA";
+var APP_VERSION = "V1.0.1 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 
@@ -729,6 +730,10 @@ var searchQuery = "";
 var filterFavorites = false;
 var filterCategoryId = "";
 var filterStatus = "";
+/* P14 : panneau des filtres catégorie/statut, fermé par défaut ;
+   l’état d’ouverture vit en mémoire et survit aux réaffichages de
+   l’accueil (recherche, changement de filtre), sans rien enregistrer. */
+var filtersPanelOpen = false;
 /* Lot 5 — session de cuisine : coches ingrédients (B04) et étapes (D03)
    uniquement en mémoire, jamais écrites dans la recette ni le carnet.
    La session vit tant qu’on reste sur la fiche de la recette (fiche <->
@@ -1207,33 +1212,50 @@ function renderHome() {
   collectCurrentSection = null;
   currentTab = "recettes";
   renderNav();
-  var html = "<h1>MES RECETTES<br>AIR FRYER</h1>" +
-    '<p class="subtitle">Mon carnet personnel de recettes</p>' +
-    '<button class="new-recipe-btn" id="btn-new" type="button">+ Nouvelle recette</button>' +
-    '<button class="import-recipe-btn" id="btn-import-recipe" type="button">Importer une recette</button>' +
+  var panelFilterCount = (filterCategoryId ? 1 : 0) + (filterStatus ? 1 : 0);
+  var html = '<h1 class="home-title">Mes recettes Air Fryer</h1>' +
+    '<div class="home-actions">' +
+    '<button class="new-recipe-btn" id="btn-new" type="button" aria-label="Nouvelle recette">+ Nouvelle</button>' +
+    '<button class="import-recipe-btn" id="btn-import-recipe" type="button" aria-label="Importer une recette">Importer</button>' +
+    "</div>" +
     '<input type="file" id="file-import-recipe" accept=".json,application/json" class="hidden">' +
     noticeHtml();
   if (state.error && state.status !== "ok")
     html += '<div class="notice err">' + esc(state.error) + "</div>";
   html += '<label class="hidden" for="search">Rechercher</label>' +
-    '<input type="text" id="search" placeholder="Rechercher : poulet, riz, cabillaud…" value="' + esc(searchQuery) + '">' +
-    '<div class="toolbar">' +
-    '<button class="btn' + (!filterFavorites ? " primary" : "") + '" id="filter-all">Toutes les recettes</button>' +
+    '<input type="text" id="search" class="home-search" placeholder="Rechercher : poulet, riz, cabillaud…" value="' + esc(searchQuery) + '">' +
+    '<div class="toolbar filter-row">' +
+    '<button class="btn' + (!filterFavorites ? " primary" : "") + '" id="filter-all">Toutes</button>' +
     '<button class="btn' + (filterFavorites ? " primary" : "") + '" id="filter-fav">♥ Favoris</button>' +
+    '<button class="btn filters-toggle' + (panelFilterCount ? " has-active" : "") +
+    '" id="filter-toggle" type="button" aria-expanded="' +
+    (filtersPanelOpen ? "true" : "false") + '" aria-controls="filters-panel" aria-label="Filtres' +
+    (panelFilterCount ? " (" + panelFilterCount + " actif" +
+      (panelFilterCount > 1 ? "s" : "") + ")" : "") + '">' +
+    '<span>Filtres</span>' +
+    (panelFilterCount
+      ? '<span class="filter-badge" aria-hidden="true">' + panelFilterCount + "</span>" : "") +
+    '<span class="filters-chevron" id="filters-chevron" aria-hidden="true">' +
+    (filtersPanelOpen ? "▴" : "▾") + "</span></button>" +
+    "</div>" +
+    '<div class="filters-panel' + (filtersPanelOpen ? "" : " hidden") +
+    '" id="filters-panel">' +
+    '<label class="filters-label" for="filter-category">Catégorie</label>' +
     '<select id="filter-category" aria-label="Catégorie">' +
     '<option value="">Toutes les catégories</option>' +
     data.categories.map(function (c) {
       return '<option value="' + esc(c.id) + '"' + (filterCategoryId === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>";
     }).join("") + "</select>" +
+    '<label class="filters-label" for="filter-status">Statut</label>' +
     '<select id="filter-status" aria-label="Statut">' +
     '<option value="">Tous les statuts</option>' +
     Object.keys(STATUS_LABELS).map(function (k) {
       return '<option value="' + k + '"' + (filterStatus === k ? " selected" : "") + ">" + STATUS_LABELS[k] + "</option>";
     }).join("") +
     '<option value="sans-statut"' + (filterStatus === "sans-statut" ? " selected" : "") + '>Sans statut</option></select>' +
+    "</div>" +
     ((searchQuery || filterFavorites || filterCategoryId || filterStatus)
-      ? '<button class="btn" id="filter-reset">Réinitialiser</button>' : "") +
-    "</div>";
+      ? '<div class="filter-reset-row"><button class="btn filter-reset" id="filter-reset">Réinitialiser les filtres</button></div>' : "");
   var list = visibleRecipes();
   if (!data.recipes.length)
     html += '<div class="card">Aucune recette pour le moment.<br>Crée ta première recette avec le bouton ci-dessus.</div>';
@@ -1268,6 +1290,18 @@ function renderHome() {
     again.focus();
     try { again.setSelectionRange(pos, pos); } catch (e) { /* champ texte simple */ }
   });
+  var filterToggle = document.getElementById("filter-toggle");
+  filterToggle.addEventListener("click", function () {
+    /* P14 : ouvrir/fermer en place, sans réaffichage ni changement de
+       filtre, position de défilement conservée. */
+    filtersPanelOpen = !filtersPanelOpen;
+    var panel = document.getElementById("filters-panel");
+    if (filtersPanelOpen) panel.classList.remove("hidden");
+    else panel.classList.add("hidden");
+    filterToggle.setAttribute("aria-expanded", filtersPanelOpen ? "true" : "false");
+    document.getElementById("filters-chevron").textContent =
+      filtersPanelOpen ? "▴" : "▾";
+  });
   document.getElementById("filter-all").addEventListener("click", function () { filterFavorites = false; renderHome(); });
   document.getElementById("filter-fav").addEventListener("click", function () { filterFavorites = true; renderHome(); });
   document.getElementById("filter-category").addEventListener("change", function (e) {
@@ -1278,7 +1312,8 @@ function renderHome() {
   });
   var reset = document.getElementById("filter-reset");
   if (reset) reset.addEventListener("click", function () {
-    searchQuery = ""; filterFavorites = false; filterCategoryId = ""; filterStatus = ""; renderHome();
+    searchQuery = ""; filterFavorites = false; filterCategoryId = ""; filterStatus = "";
+    filtersPanelOpen = false; renderHome();
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-open]"), function (el) {
     el.addEventListener("click", function () { renderRecipe(el.getAttribute("data-open")); });
