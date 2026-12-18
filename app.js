@@ -1,8 +1,83 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V1.0.1 PWA (P14 : optimisation ergonomique
-   de l’écran d’accueil uniquement, depuis la V1.0.0 officiellement
-   validée ; aucune nouvelle fonctionnalité métier, fiches de cuisine
-   inchangées, format de données 6 inchangé, aucune migration.
+/* MES RECETTES AIR FRYER — V1.1.4 PWA (corrective, candidate
+   depuis la V1.1.3, branche v1.1.3 commit b22d3ad, contre-recette
+   indépendante WORK : uniquement les anomalies résiduelles C01,
+   C02 et M04. C01 : un brouillon d’éditeur devenu obsolète (même
+   fiche modifiée ou restaurée dans une autre vue, ou état
+   incertain relu) ne peut plus être enregistré, au premier comme
+   au deuxième ou troisième appui ; avertissement visible durable,
+   saisie conservée, décision explicite de repartir de la recette
+   actualisée exigée, aucune fusion automatique ; lecture du
+   carnet ou de la session impossible avant écriture = écriture
+   arrêtée, jamais tentée à l’aveugle ; actions de cuisine
+   vérifiées avant exécution, geste bloqué jamais déjà accompli.
+   C02 : sauvegarde de sécurité absente, invalide, brute ou
+   temporairement inaccessible distinguées ; inaccessible ou
+   invalide jamais présentée comme valide ni écrasée sans annonce,
+   restauration et réinitialisation interrompues si son état ne
+   peut pas être constaté ; réinitialisation écrite et vérifiée
+   avant de remplacer la copie valide par les données illisibles,
+   un échec la laisse intacte ; récupération jamais annoncée
+   réussie ni copie annoncée préservée si ce n’est pas constaté.
+   M04 : écritures et exports du carnet courant bloqués tant que
+   son véritable contenu n’a pas été relu et vérifié, y compris
+   pendant l’incertitude d’un import individuel ; export brut de
+   récupération et export des véritables sauvegardes de sécurité
+   préservés. M01, M02, M03 préservés ; M05 à M08, mineurs et
+   confort suspendus. Fonctionnalités, ergonomie, recettes et
+   format JSON 6 préservés.
+   V1.1.3, candidate depuis la V1.1.2, commit 44458c9, audit général WORK :
+   C01 changement du carnet ou de la session dans une autre vue
+   détecté avant écriture, arrêt clair et relecture sans rejeu,
+   session terminée ailleurs jamais recréée ; C02 précédente copie
+   de sécurité utilisable préservée ou restaurée si le remplacement
+   échoue, effet sur la copie valide annoncé avant confirmation et
+   export de cette copie proposé sur l’écran de récupération ;
+   M01 brouillon d’éditeur invalidé après restauration réussie,
+   saisie réelle en cours annoncée avant remplacement, restauration
+   annulée sans effet sur la saisie ; M02 mode cuisine et remise
+   des coches à zéro exigeant la lecture du vrai carnet, jamais la
+   recette d’exemple provisoire ; M03 ligne de cuisson visée
+   retirée avant filtrage des lignes vides ; M04 écriture à
+   relecture échouée = état incertain généralisé, comme l’import
+   individuel : écritures et exports du carnet courant bloqués
+   jusqu’à relecture et adoption de l’état réel. M05 à M08, points
+   mineurs et confort suspendus, non traités. Fonctionnalités,
+   ergonomie, recettes et format JSON 6 préservés.
+   V1.1.2, corrective de la candidate
+   V1.1.1, commit 789c65c : W111-01 effacement de session à
+   vérification échouée = état incertain explicite, écriture et
+   suppression bloquées jusqu’à relecture réussie, jamais de session
+   effacée recréée ; W111-02 maintien de l’écran libéré avant tout
+   remplacement de la session en mémoire lors d’une relecture, et
+   vérifié à la sortie du mode cuisine et à la fin de session.
+   V1.1.1, corrective de la candidate V1.1.0 : W110-01 cohérence des confirmations de
+   session après modification/réorganisation/restauration de la
+   recette — empreinte simple des ingrédients et de la chronologie,
+   décision explicite avant reprise incompatible, aucun rapprochement
+   des coches ; W110-02 effacement de session vérifié, jamais annoncé
+   terminé s’il a échoué ; W110-03 session non lue jamais remplacée
+   en silence, relecture réussie exigée avant toute écriture ;
+   W110-04 avertissement immédiat et durable si une modification de
+   session n’a pas pu être conservée, fiche et mode cuisine.
+   Chronomètre, pause/reprise, veille et ergonomie inchangés.
+   V1.1.0 : gestion du temps et
+   progression en mode cuisine, depuis la V1.0.1 officiellement
+   validée : T01 chronomètre général à déclenchement manuel, T02
+   utilisation complète sans chronomètre, T03 distinction temps
+   écoulé / moment prévu, T04 navigation libre, T05 confirmation
+   manuelle, T06 étape suivante discrète, T07 session conservée et
+   reprise après interruption, navigation ou fermeture, T08 fin et
+   remise à zéro explicites. Le temps écoulé et la progression sont
+   indépendants : le chronomètre est une aide, jamais une contrainte,
+   aucune étape validée automatiquement, aucun blocage, aucun
+   recalcul de chronologie ni modification des réglages. Une seule
+   session active, conservée temporairement sous une clé distincte,
+   indépendante des recettes et de leurs sauvegardes ; format de
+   données 6 inchangé, aucune migration. Maintien facultatif de
+   l’écran allumé préservé sans évolution, libéré à la sortie du
+   mode cuisine. Accueil P14 et fiches inchangés hors accès session.
+   P14 : optimisation ergonomique de l’écran d’accueil.
    Lot 6 : A09 notation personnelle 1 à 5 étoiles, G01 liste de courses
    par recette)
    Notation facultative, jamais automatique, indépendante du statut ;
@@ -45,11 +120,32 @@
 
 var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
+/* V1.1.0 T07 : session de cuisine temporaire, clé distincte du
+   carnet — jamais incluse dans les sauvegardes/exports JSON. */
+var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.0.1 PWA";
+var APP_VERSION = "V1.1.4 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
+/* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
+   (lue ou écrite et vérifiée par elle ; null = absence constatée,
+   undefined = état inconnu) et écriture à relecture échouée.
+   Toute divergence constatée avant une écriture ou un export du
+   carnet courant arrête l’action et exige une relecture. */
+var notebookWriteUncertain = false;
+var lastKnownNotebookRaw = undefined;
+/* V1.1.4 C01 : brouillon d’éditeur parti d’une fiche qui a changé
+   depuis (autre vue, restauration, relecture d’un état incertain).
+   Il reste affiché et conservé, mais son enregistrement est
+   définitivement bloqué jusqu’à la décision explicite de repartir
+   de la recette actualisée ; aucun appui répété ne contourne. */
+var draftObsolete = false;
+/* V1.1.4 C02 : précédente copie de sécurité que la remise en
+   place a échoué à réécrire (double panne) ; son contenu exact
+   reste exportable pendant cette session, jamais annoncé préservé
+   dans son emplacement. */
+var safetyRollbackOrphanRaw = null;
 
 var DEFAULT_CATEGORIES = [
   "Viandes", "Volailles", "Poissons et fruits de mer", "Légumes",
@@ -524,6 +620,155 @@ function storageSet(key, value) {
       error: new Error("La relecture après écriture ne correspond pas aux données enregistrées.") };
   return { ok: true };
 }
+/* V1.1.3 C02 : préserver le carnet actuel dans la copie de
+   sécurité sans détruire la précédente copie utilisable si le
+   remplacement échoue. Échec d’écriture ou de vérification :
+   la précédente copie est réécrite telle quelle (rollback) et
+   l’opération est interrompue ; si ce rollback échoue aussi,
+   l’incertitude est annoncée honnêtement par l’appelant. */
+function rollbackSafetyBackup(previousRaw) {
+  if (previousRaw === null || previousRaw === undefined) return true;
+  var restored = storageSet(SAFETY_KEY, previousRaw).ok;
+  /* V1.1.4 C02 : remise en place échouée, garder le contenu exact
+     exportable au lieu d’annoncer une préservation fausse. */
+  if (!restored) safetyRollbackOrphanRaw = previousRaw;
+  return restored;
+}
+function preserveSafetyBackup(payload) {
+  var previous = storageGet(SAFETY_KEY);
+  if (!previous.ok)
+    return { ok: false, phase: "read", previousRaw: undefined,
+      previousPreserved: true, error: previous.error };
+  var res = storageSet(SAFETY_KEY, JSON.stringify(payload));
+  if (res.ok) return { ok: true, previousRaw: previous.value };
+  return { ok: false, phase: res.phase, previousRaw: previous.value,
+    previousPreserved: previous.value === null ||
+      rollbackSafetyBackup(previous.value),
+    error: res.error };
+}
+/* V1.1.4 C01/M04 : état du carnet stocké par rapport à cette vue.
+   "ok" inchangé et constaté ; "changed" autre vue ; "unreadable"
+   lecture impossible ; "unknown" dernière valeur inconnue après
+   une écriture à relecture échouée. Hors "ok", aucune écriture ni
+   export du carnet courant ne part de l’état en mémoire : une
+   lecture impossible n’autorise jamais une écriture à l’aveugle. */
+function notebookFreshness() {
+  if (notebookLoading) return "ok";
+  if (lastKnownNotebookRaw === undefined) return "unknown";
+  var got = storageGet(STORAGE_KEY);
+  if (!got.ok) return "unreadable";
+  return got.value !== lastKnownNotebookRaw ? "changed" : "ok";
+}
+function notebookChangedExternally() {
+  return notebookFreshness() === "changed";
+}
+/* V1.1.4 C01 : la fiche du brouillon a-t-elle changé entre le
+   carnet en mémoire et le carnet réel relu ? Même fiche modifiée,
+   restaurée, mise en corbeille ou apparue : brouillon obsolète.
+   Autre recette créée ailleurs ou nouvelle recette en saisie :
+   la fiche visée est inchangée, la saisie reste enregistrable
+   sur le carnet actualisé, sans fusion. */
+function draftBecameObsolete(freshData) {
+  if (!draft) return false;
+  function findIn(book) {
+    if (!book || !book.recipes) return null;
+    for (var i = 0; i < book.recipes.length; i++)
+      if (book.recipes[i].id === draft.id) return book.recipes[i];
+    return null;
+  }
+  var before = findIn(data);
+  var after = findIn(freshData);
+  if (!before && !after) return false;
+  return JSON.stringify(before) !== JSON.stringify(after);
+}
+/* V1.1.3 C01/M04, renforcé V1.1.4 : arrêt clair et relecture.
+   Carnet changé dans une autre vue, écriture précédente
+   incertaine, état inconnu ou lecture impossible : l’action est
+   bloquée avant exécution et jamais rejouée, le carnet réel est
+   relu et adopté quand c’est possible, Michel refait son geste
+   sur lui. Une saisie d’éditeur est conservée ; si sa fiche a
+   changé, le brouillon devient obsolète et son enregistrement
+   reste bloqué jusqu’à décision explicite. */
+function blockIfNotebookStale() {
+  if (importWriteUncertain()) return blockWhileImportUncertain();
+  var freshness = notebookFreshness();
+  if (!notebookWriteUncertain && freshness === "ok") return false;
+  var uncertain = notebookWriteUncertain ||
+    freshness === "unknown";
+  var fresh = loadState();
+  if (fresh.status === "unavailable") {
+    notice = { type: "err", text: uncertain
+      ? "Action bloquée et non rejouée : l’enregistrement " +
+        "précédent est incertain et le carnet ne peut toujours " +
+        "pas être relu sur cet appareil. Aucune écriture ni " +
+        "export du carnet courant n’est autorisé avant cette " +
+        "relecture, pour ne rien écraser ni présenter comme " +
+        "fiable. Réessaie quand le stockage redevient accessible."
+      : freshness === "unreadable"
+      ? "Action bloquée et non rejouée : le carnet ne peut pas " +
+        "être relu sur cet appareil, donc son véritable état " +
+        "n’est pas constaté. Rien n’a été écrit ni exporté à " +
+        "l’aveugle ; réessaie quand le stockage redevient " +
+        "accessible."
+      : "Action bloquée et non rejouée : le carnet a changé " +
+        "dans une autre vue et sa relecture est impossible pour " +
+        "le moment. Rien n’a été écrasé ; réessaie quand le " +
+        "stockage redevient accessible." };
+    if (typeof pendingImport !== "undefined" && pendingImport)
+      renderImportPreview();
+    else if (typeof state !== "undefined" && state &&
+        state.status === "corrupt") renderRecovery();
+    else if (typeof data !== "undefined" && data) renderHome();
+    return true;
+  }
+  var hadUnsaved = unsavedChanges;
+  var hadDraftEntry = !!(draft && draftDirty);
+  var obsolete = draftBecameObsolete(fresh.data);
+  leaveCookingView();
+  endShoppingSession();
+  state = fresh;
+  data = fresh.data;
+  notebookReadable =
+    fresh.status === "ok" || fresh.status === "first";
+  notebookWriteUncertain = false;
+  unsavedChanges = false;
+  if (fresh.status === "ok" && !fresh.error)
+    migrationBlocked = false;
+  if (fresh.status === "corrupt") {
+    draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
+    pendingImport = null;
+  } else if (obsolete) {
+    draftObsolete = true;
+  }
+  notice = { type: "err", text: "Action bloquée et non rejouée : " +
+    (uncertain
+      ? "l’enregistrement précédent était incertain (écriture " +
+        "faite, relecture échouée)."
+      : "le carnet a changé dans une autre vue depuis son " +
+        "ouverture.") +
+    " Le carnet réel vient d’être relu et adopté ci-dessous ; " +
+    "refais ton geste sur lui. Rien n’a été écrasé." +
+    (hadUnsaved
+      ? " Les modifications non enregistrées affichées avant la " +
+        "relecture sont abandonnées."
+      : "") +
+    (draftObsolete && fresh.status !== "corrupt"
+      ? " Ta saisie en cours dans l’éditeur est conservée, mais " +
+        "elle partait de l’ancienne fiche : ce brouillon est " +
+        "obsolète et ne peut plus être enregistré, même en " +
+        "réappuyant sur Enregistrer. Ouvre l’éditeur et choisis " +
+        "explicitement de repartir de la recette actualisée."
+      : hadDraftEntry && fresh.status !== "corrupt"
+      ? " Ta saisie en cours dans l’éditeur est conservée : " +
+        "la fiche visée n’a pas changé, elle pourra être " +
+        "enregistrée sur le carnet actualisé."
+      : "") };
+  currentTab = "recettes";
+  if (fresh.status === "corrupt") renderRecovery();
+  else renderHome();
+  return true;
+}
 function originalNotebookUnread() {
   /* W90-01 : lecture du carnet original échouée au démarrage
      (stockage inaccessible) et données provisoires affichées.
@@ -534,7 +779,7 @@ function originalNotebookUnread() {
     typeof state !== "undefined" &&
     !!state && state.status === "unavailable";
 }
-function saveData(data) {
+function saveData(data, opts) {
   /* W90-01 filet central : tant que le carnet original n’a pas été
      relu et adopté, aucune écriture du carnet ne part des données
      provisoires — même si setItem répondait alors que la lecture
@@ -556,26 +801,67 @@ function saveData(data) {
      migration sécurisée (retryMigration) peut écrire. */
   if (migrationBlocked)
     return { ok: false, phase: "write", error: new Error("migration non sécurisée : écriture bloquée pour préserver le carnet original") };
-  return storageSet(STORAGE_KEY, JSON.stringify(data));
+  /* V1.1.3 M04 filet central : tant qu’une écriture précédente
+     est incertaine, aucune autre écriture du carnet ne part de
+     l’état en mémoire. L’import individuel garde son mécanisme
+     propre W60-02 (opts.importWrite) et ne pose pas cet état. */
+  if (notebookWriteUncertain && !(opts && opts.importWrite))
+    return { ok: false, phase: "write", error: new Error(
+      "enregistrement précédent incertain : relecture du carnet requise avant toute autre écriture") };
+  /* V1.1.4 C01/M04 filet central : carnet changé dans une autre
+     vue, état inconnu ou lecture impossible, l’écriture issue de
+     l’état en mémoire est arrêtée avant tout écrasement, jamais
+     tentée à l’aveugle. L’import individuel, qui ne réécrit
+     qu’après constat par relecture, garde son mécanisme W60-02. */
+  var freshness = notebookFreshness();
+  if (freshness !== "ok" && !(opts && opts.importWrite &&
+      freshness === "unknown"))
+    return { ok: false,
+      phase: freshness === "changed" ? "conflict" : "unreadable",
+      error: new Error(freshness === "changed"
+        ? "le carnet a changé dans une autre vue depuis son ouverture : écriture arrêtée pour ne rien écraser, relis le carnet"
+        : "le véritable état du carnet n’a pas pu être relu et vérifié : écriture arrêtée pour ne rien écraser à l’aveugle, relis le carnet") };
+  var raw = JSON.stringify(data);
+  var res = storageSet(STORAGE_KEY, raw);
+  if (res.ok) {
+    lastKnownNotebookRaw = raw;
+    if (!(opts && opts.importWrite)) notebookWriteUncertain = false;
+  } else if (res.phase === "verify") {
+    lastKnownNotebookRaw = undefined;
+    if (!(opts && opts.importWrite)) notebookWriteUncertain = true;
+  }
+  return res;
 }
 function retryMigration() {
   if (blockWhileImportUncertain()) return false;
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   if (!migrationBlocked) return true;
-  var preserved = storageSet(SAFETY_KEY, JSON.stringify({
+  var preserved = preserveSafetyBackup({
     savedAt: new Date().toISOString(), raw: state.raw
-  }));
+  });
   if (!preserved.ok) {
     notice = { type: "err", text: "Nouvelle tentative échouée : la sauvegarde préalable du carnet original a échoué (" +
-      preserved.error.message + "). Le carnet original reste intact et les écritures restent bloquées." };
+      preserved.error.message + "). Le carnet original reste intact et les écritures restent bloquées." +
+      (preserved.previousPreserved
+        ? " La sauvegarde de sécurité précédente est préservée."
+        : " La sauvegarde de sécurité précédente n’a pas pu être préservée : exporte-la depuis les Réglages avant de fermer l’application.") };
     return false;
   }
   migrationBlocked = false;
   var written = saveData(data);
   if (!written.ok) {
     migrationBlocked = true;
-    notice = { type: "err", text: "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
-      "). Le carnet original est préservé dans la sauvegarde de sécurité." };
+    var rolledBack = written.phase !== "verify" &&
+      rollbackSafetyBackup(preserved.previousRaw);
+    notice = { type: "err", text: written.phase === "verify"
+      ? "Migration incertaine : l’écriture a eu lieu mais sa relecture a échoué (" + written.error.message +
+        "). Le carnet original est préservé dans la sauvegarde de sécurité ; relis le carnet avant toute autre écriture."
+      : "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
+        "). Le carnet original reste intact" +
+        (preserved.previousRaw === null || rolledBack
+          ? " et la sauvegarde de sécurité précédente est préservée."
+          : ", mais la sauvegarde de sécurité précédente n’a pas pu être remise en place : exporte-la depuis les Réglages avant de fermer l’application.") };
     return false;
   }
   unsavedChanges = false;
@@ -595,26 +881,35 @@ function loadState() {
 function loadStateInner() {
   var got = storageGet(STORAGE_KEY);
   if (!got.ok)
+    /* V1.1.3 C01 : lecture impossible, la dernière valeur connue
+       de cette vue est conservée comme référence de détection. */
     return { status: "unavailable", data: clone(SEED), raw: null,
       error: "Le stockage local est inaccessible sur cet appareil." };
   if (got.value === null) {
     var seed = clone(SEED);
     var saved = saveData(seed);
+    if (!saved.ok && saved.phase === "write")
+      lastKnownNotebookRaw = null;
     return { status: "first", data: seed, raw: null,
       error: saved.ok ? null : "Premier enregistrement impossible : " + saved.error.message };
   }
   var parsed;
   try { parsed = JSON.parse(got.value); }
   catch (e) {
+    lastKnownNotebookRaw = got.value;
     return { status: "corrupt", data: null, raw: got.value,
       error: "Les données enregistrées sur cet appareil sont illisibles (JSON invalide)." };
   }
   var check = validateData(parsed);
-  if (!check.ok)
+  if (!check.ok) {
+    lastKnownNotebookRaw = got.value;
     return { status: "corrupt", data: null, raw: got.value,
       error: "Les données enregistrées sur cet appareil sont invalides : " + check.error };
-  if (parsed.version === FORMAT_VERSION)
+  }
+  if (parsed.version === FORMAT_VERSION) {
+    lastKnownNotebookRaw = got.value;
     return { status: "ok", data: parsed, raw: got.value, error: null };
+  }
   /* W20-02 : migration sécurisée — préserver l’original, valider les données
      migrées, vérifier l’écriture ; en cas d’échec, l’original reste intact
      et le carnet migré reste utilisable en mémoire, sans réinitialisation. */
@@ -622,25 +917,41 @@ function loadStateInner() {
   var migratedCheck = validateData(migrated);
   if (!migratedCheck.ok) {
     migrationBlocked = true;
+    lastKnownNotebookRaw = got.value;
     return { status: "ok", data: migrated, raw: got.value,
       error: "Migration interrompue : les données migrées sont invalides (" + migratedCheck.error +
         "). Ton carnet original est préservé tel quel et les écritures sont bloquées." };
   }
-  var preserved = storageSet(SAFETY_KEY, JSON.stringify({
+  var preserved = preserveSafetyBackup({
     savedAt: new Date().toISOString(), raw: got.value
-  }));
+  });
   if (!preserved.ok) {
     migrationBlocked = true;
+    lastKnownNotebookRaw = got.value;
     return { status: "ok", data: migrated, raw: got.value,
       error: "Migration interrompue : la sauvegarde préalable du carnet original a échoué (" +
-        preserved.error.message + "). Ton carnet original est préservé tel quel et les écritures sont bloquées jusqu’à une migration sécurisée." };
+        preserved.error.message + "). Ton carnet original est préservé tel quel et les écritures sont bloquées jusqu’à une migration sécurisée." +
+        (preserved.previousPreserved
+          ? " La sauvegarde de sécurité précédente est préservée."
+          : " La sauvegarde de sécurité précédente n’a pas pu être préservée.") };
   }
   var written = saveData(migrated);
   if (!written.ok) {
     migrationBlocked = true;
+    var rolledBack = false;
+    if (written.phase !== "verify") {
+      lastKnownNotebookRaw = got.value;
+      rolledBack = rollbackSafetyBackup(preserved.previousRaw);
+    }
     return { status: "ok", data: migrated, raw: got.value,
-      error: "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
-        "). Ton carnet original est préservé dans la sauvegarde de sécurité et les écritures sont bloquées." };
+      error: written.phase === "verify"
+        ? "Migration incertaine : l’écriture a eu lieu mais sa relecture a échoué (" + written.error.message +
+          "). Ton carnet original est préservé dans la sauvegarde de sécurité et les écritures sont bloquées jusqu’à relecture."
+        : "Migration non enregistrée : l’écriture a échoué (" + written.error.message +
+          "). Ton carnet original reste intact et les écritures sont bloquées" +
+          (preserved.previousRaw === null || rolledBack
+            ? ", la sauvegarde de sécurité précédente est préservée."
+            : ", mais la sauvegarde de sécurité précédente n’a pas pu être remise en place : exporte-la depuis les Réglages avant de fermer l’application.") };
   }
   return { status: "ok", data: migrated, raw: got.value, error: null };
 }
@@ -679,8 +990,11 @@ function blockUntilOriginalNotebookReread() {
   if (!originalNotebookUnread()) return false;
   var fresh = loadState();
   draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
   pendingImport = null;
-  endCookingSession();
+  /* V1.1.0 : la session de cuisine est indépendante du carnet ;
+     quitter la vue ne l’efface jamais en silence (T07). */
+  leaveCookingView();
   endShoppingSession();
   if (fresh.status === "ok" || fresh.status === "first") {
     state = fresh;
@@ -734,13 +1048,369 @@ var filterStatus = "";
    l’état d’ouverture vit en mémoire et survit aux réaffichages de
    l’accueil (recherche, changement de filtre), sans rien enregistrer. */
 var filtersPanelOpen = false;
-/* Lot 5 — session de cuisine : coches ingrédients (B04) et étapes (D03)
-   uniquement en mémoire, jamais écrites dans la recette ni le carnet.
-   La session vit tant qu’on reste sur la fiche de la recette (fiche <->
-   mode cuisine) ; quitter la fiche la termine et remet les coches à zéro.
-   D08 : maintien de l’écran allumé facultatif, uniquement en mode cuisine,
-   libéré à chaque sortie du mode ; indisponibilité ou refus sans blocage. */
-var cookingSession = null;
+/* Lot 5 + V1.1.0 — session de cuisine.
+   Coches ingrédients (B04) et étapes (D03) jamais écrites dans la
+   recette ni le carnet. V1.1.0 T07 : dès l’entrée en mode cuisine,
+   la session devient la session active unique, conservée
+   temporairement sous SESSION_KEY (clé distincte, hors sauvegardes
+   et exports) : recette, étape courante, coches et chronomètre
+   survivent à la navigation, à l’interruption et à la fermeture.
+   T08 : seule la fin explicite (confirmée) l’efface et remet tout
+   à zéro. Commencer sur une autre recette alors qu’une session est
+   active demande confirmation, jamais d’écrasement silencieux.
+   Avant l’entrée en mode cuisine, les coches de fiche restent une
+   session d’affichage éphémère, comme au lot 5.
+   D08 : maintien de l’écran allumé facultatif, uniquement en mode
+   cuisine, libéré à chaque sortie du mode ; mécanisme inchangé. */
+var cookingSession = null;       /* session affichée (active ou éphémère) */
+var activeCookingSession = null; /* session active conservée (T07) */
+var cookingTimerInterval = null;
+var cookingSessionPersistFailed = false;
+/* W110-03 : "read" = session enregistrée non lue (lecture échouée),
+   "invalid" = contenu illisible ; dans les deux cas aucune écriture
+   de session ne doit la remplacer en silence. */
+var cookingSessionBlocked = null;
+/* W111-01 : effacement tenté mais vérification impossible, l’état
+   réel est incertain — ni terminée ni toujours active ne peut être
+   annoncé. Même blocage W110-03 (cookingSessionBlocked = "read") :
+   aucune écriture ni suppression avant relecture réussie. */
+var cookingSessionEraseUncertain = false;
+/* V1.1.3 C01 variante session : dernière valeur de session connue
+   de cette vue et changement constaté dans une autre vue. Même
+   blocage W110-03 : aucune écriture ni suppression avant
+   relecture, une session terminée ailleurs n’est jamais recréée. */
+var lastKnownSessionRaw = undefined;
+var cookingSessionChangedExternally = false;
+function newCookingSession(id, title) {
+  return {
+    recipeId: id, recipeTitle: title || "", recipeFingerprint: "",
+    active: false,
+    stepIndex: 0, inCookingMode: false,
+    checkedIngredients: {}, doneSteps: {},
+    timerStartedAt: null, timerAccumulatedMs: 0, timerRunning: false,
+    wakeLockWanted: false, wakeLock: null, wakeLockPending: null,
+    wakeLockState: wakeLockSupported() ? "off" : "unavailable"
+  };
+}
+function sanitizeSessionChecks(obj) {
+  var out = {};
+  if (obj && typeof obj === "object")
+    Object.keys(obj).forEach(function (k) {
+      if (/^\d+$/.test(k) && obj[k] === true) out[k] = true;
+    });
+  return out;
+}
+/* W110-01 : empreinte simple du seul contenu auquel les coches se
+   rapportent par position — lignes d’ingrédients et étapes de la
+   chronologie (moment, intitulé, texte). Titre, tuiles/réglages,
+   note, favori, catégories, prix et statut n’y figurent pas : les
+   changer pendant une session ne bloque rien. Aucun rapprochement
+   ni recalcul des coches : en cas de différence, décision explicite
+   du cuisinier (coches remises à zéro ou fin de session). */
+function cookingRecipeFingerprint(recipe) {
+  if (!recipe) return "";
+  var content = JSON.stringify({
+    ingredients: recipe.ingredients || [],
+    timeline: (recipe.timeline || []).map(function (step) {
+      return { time: step.time || "", title: step.title || "",
+        text: step.text || "" };
+    })
+  });
+  var hash = 5381;
+  for (var i = 0; i < content.length; i++)
+    hash = ((hash << 5) + hash + content.charCodeAt(i)) >>> 0;
+  return "fp" + content.length + "-" + hash.toString(16);
+}
+function cookingSessionHasProgress(session) {
+  return !!session && (session.stepIndex > 0 ||
+    Object.keys(session.checkedIngredients || {}).length > 0 ||
+    Object.keys(session.doneSteps || {}).length > 0);
+}
+function cookingSessionIncompatible(session, recipe) {
+  if (!session || !session.active || !recipe ||
+      session.recipeId !== recipe.id) return false;
+  /* Session d’avant W110-01, sans empreinte : si une progression
+     existe, son attribution est invérifiable, même décision exigée ;
+     sans progression, l’empreinte est adoptée à la reprise. */
+  if (!session.recipeFingerprint)
+    return cookingSessionHasProgress(session);
+  return session.recipeFingerprint !==
+    cookingRecipeFingerprint(recipe);
+}
+function readStoredCookingSession() {
+  var got = storageGet(SESSION_KEY);
+  if (!got.ok) return { status: "read", session: null, raw: undefined };
+  if (got.value === null)
+    return { status: "none", session: null, raw: null };
+  var parsed;
+  try { parsed = JSON.parse(got.value); }
+  catch (e) { return { status: "invalid", session: null, raw: got.value }; }
+  if (!parsed || parsed.version !== 1 ||
+      typeof parsed.recipeId !== "string" || !parsed.recipeId)
+    return { status: "invalid", session: null, raw: got.value };
+  var session = newCookingSession(parsed.recipeId,
+    typeof parsed.recipeTitle === "string" ? parsed.recipeTitle : "");
+  session.active = true;
+  session.recipeFingerprint =
+    typeof parsed.recipeFingerprint === "string"
+      ? parsed.recipeFingerprint : "";
+  session.stepIndex = Number.isInteger(parsed.stepIndex) &&
+    parsed.stepIndex >= 0 ? parsed.stepIndex : 0;
+  session.checkedIngredients =
+    sanitizeSessionChecks(parsed.checkedIngredients);
+  session.doneSteps = sanitizeSessionChecks(parsed.doneSteps);
+  session.timerAccumulatedMs =
+    typeof parsed.timerAccumulatedMs === "number" &&
+    isFinite(parsed.timerAccumulatedMs) &&
+    parsed.timerAccumulatedMs > 0 ? parsed.timerAccumulatedMs : 0;
+  session.timerRunning = parsed.timerRunning === true &&
+    typeof parsed.timerStartedAt === "number" &&
+    isFinite(parsed.timerStartedAt);
+  session.timerStartedAt = session.timerRunning
+    ? parsed.timerStartedAt : null;
+  return { status: "ok", session: session, raw: got.value };
+}
+function loadStoredCookingSession() {
+  var read = readStoredCookingSession();
+  /* W110-03 : lecture échouée ou contenu illisible, la session
+     enregistrée est signalée et conservée telle quelle ; elle ne
+     sera ni remplacée ni effacée sans relecture réussie constatant
+     son état réel, ou effacement explicite du contenu illisible. */
+  cookingSessionBlocked =
+    (read.status === "read" || read.status === "invalid")
+      ? read.status : null;
+  cookingSessionEraseUncertain = false;
+  cookingSessionChangedExternally = false;
+  if (read.status !== "read") lastKnownSessionRaw = read.raw;
+  return read.session;
+}
+function rereadCookingSession() {
+  var read = readStoredCookingSession();
+  if (read.status === "read" || read.status === "invalid") {
+    cookingSessionBlocked = read.status;
+    /* Contenu constaté illisible : l’état réel est connu, seul
+       l’effacement explicite W110-03 reste possible. */
+    if (read.status === "invalid") {
+      cookingSessionEraseUncertain = false;
+      cookingSessionChangedExternally = false;
+      lastKnownSessionRaw = read.raw;
+    }
+    notice = { type: "err", text: "Session de cuisine toujours " +
+      "non lue sur cet appareil : rien n’a été écrasé. Réessaie la " +
+      "relecture quand le stockage redevient accessible." };
+    return false;
+  }
+  /* État réel constaté et adopté ; l’action bloquée n’est jamais
+     rejouée automatiquement, le cuisinier refait son geste.
+     W111-02 : libérer le maintien de l’écran de la session en
+     mémoire AVANT de la remplacer, demande en cours comprise —
+     aucun verrou orphelin ne survit à la relecture. */
+  stopCookingTimerDisplay();
+  releaseCookingWakeLock(cookingSession);
+  if (activeCookingSession &&
+      activeCookingSession !== cookingSession)
+    releaseCookingWakeLock(activeCookingSession);
+  if (cookingSession) cookingSession.inCookingMode = false;
+  if (activeCookingSession) activeCookingSession.inCookingMode = false;
+  cookingSessionBlocked = null;
+  cookingSessionEraseUncertain = false;
+  cookingSessionChangedExternally = false;
+  lastKnownSessionRaw = read.raw;
+  cookingSessionPersistFailed = false;
+  activeCookingSession = read.session;
+  cookingSession = read.session;
+  notice = { type: "ok", text: read.session
+    ? "Session de cuisine relue : son état réel est affiché " +
+      "ci-dessous, rien n’a été écrasé."
+    : "Relecture réussie : aucune session de cuisine n’est " +
+      "enregistrée sur cet appareil." };
+  return true;
+}
+function persistCookingSession() {
+  if (!activeCookingSession) return true;
+  /* W110-03 filet central : tant que la session enregistrée n’a pas
+     été relue, aucune écriture ne peut l’écraser. */
+  if (cookingSessionBlocked) {
+    cookingSessionPersistFailed = true;
+    return false;
+  }
+  /* V1.1.4 C01 : session changée ou terminée dans une autre vue,
+     ou lecture impossible, l’écriture issue de l’ancienne vue
+     est arrêtée avant tout écrasement ou recréation silencieuse,
+     jamais tentée à l’aveugle. */
+  var storedNow = storageGet(SESSION_KEY);
+  if (!storedNow.ok || lastKnownSessionRaw === undefined ||
+      storedNow.value !== lastKnownSessionRaw) {
+    cookingSessionBlocked = "read";
+    cookingSessionChangedExternally = storedNow.ok &&
+      lastKnownSessionRaw !== undefined;
+    cookingSessionPersistFailed = true;
+    notice = { type: "err", text: cookingSessionChangedExternally
+      ? "La session de cuisine a changé ou s’est terminée dans " +
+        "une autre vue : écriture arrêtée, elle ne sera pas " +
+        "recréée en silence. Relis la session pour constater " +
+        "son état réel."
+      : "La session de cuisine ne peut pas être relue sur cet " +
+        "appareil : écriture arrêtée pour ne rien écraser ni " +
+        "recréer à l’aveugle. Relis la session pour constater " +
+        "son état réel." };
+    return false;
+  }
+  var session = activeCookingSession;
+  var sessionRaw = JSON.stringify({
+    version: 1, recipeId: session.recipeId,
+    recipeTitle: session.recipeTitle || "",
+    recipeFingerprint: session.recipeFingerprint || "",
+    stepIndex: session.stepIndex,
+    checkedIngredients: session.checkedIngredients,
+    doneSteps: session.doneSteps,
+    timerStartedAt: session.timerStartedAt,
+    timerAccumulatedMs: session.timerAccumulatedMs,
+    timerRunning: session.timerRunning,
+    updatedAt: new Date().toISOString()
+  });
+  var res = storageSet(SESSION_KEY, sessionRaw);
+  if (res.ok) lastKnownSessionRaw = sessionRaw;
+  else if (res.phase === "verify") lastKnownSessionRaw = undefined;
+  cookingSessionPersistFailed = !res.ok;
+  /* W110-03 : écriture faite mais relecture de vérification
+     impossible, l’état réel est incertain — mêmes blocage et
+     relecture exigée qu’une lecture échouée. */
+  if (!res.ok && res.phase === "verify")
+    cookingSessionBlocked = "read";
+  return res.ok;
+}
+function cookingSessionPersistWarningHtml() {
+  /* W110-04 : avertissement durable, présent dans le DOM dès
+     l’affichage (masqué si tout va bien) pour apparaître
+     immédiatement, sans réaffichage, dès qu’une conservation
+     échoue — fiche, accueil et mode cuisine. Il persiste tant
+     qu’un enregistrement réussi ne l’a pas levé. */
+  return '<div class="notice err cooking-session-persist-warning' +
+    (cookingSessionPersistFailed ? "" : " hidden") +
+    '" id="session-persist-warning" role="alert">' +
+    "Modification de session n’a pas pu être conservée sur cet " +
+    "appareil : la session reste utilisable maintenant, mais une " +
+    "fermeture peut perdre ce changement. " +
+    '<button class="btn small-btn cooking-session-retry" ' +
+    'id="btn-session-persist-retry" type="button">' +
+    "Réessayer l’enregistrement</button></div>";
+}
+function updateSessionPersistWarning() {
+  var el = document.getElementById("session-persist-warning");
+  if (!el) return;
+  if (cookingSessionPersistFailed) el.classList.remove("hidden");
+  else el.classList.add("hidden");
+}
+function cookingSessionBlockedHtml() {
+  if (!cookingSessionBlocked) return "";
+  var invalid = cookingSessionBlocked === "invalid";
+  var uncertain = cookingSessionEraseUncertain;
+  var changed = cookingSessionChangedExternally && !invalid;
+  var html = '<section class="card cooking-session-banner ' +
+    'cooking-session-blocked no-print" ' +
+    'aria-label="Session de cuisine non lue">' +
+    '<div class="cooking-session-title">' +
+    (invalid ? "Session de cuisine illisible"
+      : uncertain ? "Session de cuisine à relire"
+      : changed ? "Session de cuisine modifiée ailleurs"
+      : "Session de cuisine non lue") + "</div>" +
+    '<p class="hint">' + (changed
+      ? "La session a changé ou s’est terminée dans une autre " +
+        "vue : l’écriture issue de cette vue a été arrêtée et " +
+        "rien n’a été recréé en silence. Relis la session pour " +
+        "constater son état réel avant de reprendre ou de " +
+        "commencer une session."
+      : uncertain
+      ? "L’effacement de la session n’a pas pu être vérifié : " +
+        "son état réel est incertain, elle n’est annoncée ni " +
+        "terminée ni toujours active. Aucune écriture ni " +
+        "suppression de session n’est possible avant une " +
+        "relecture réussie constatant son état réel."
+      : "La session enregistrée n’a pas pu être lue " +
+        "sur cet appareil. Elle est conservée telle quelle et ne " +
+        "sera pas remplacée en silence : relis-la pour constater " +
+        "son état réel avant de commencer ou reprendre une " +
+        "session.") + "</p>" +
+    '<div class="cooking-session-actions">' +
+    '<button class="btn primary cooking-session-btn" ' +
+    'id="btn-session-reread" type="button">' +
+    "Relire la session</button>";
+  if (invalid)
+    html += '<button class="btn danger cooking-session-btn" ' +
+      'id="btn-session-erase-invalid" type="button">' +
+      "Effacer cette session illisible</button>";
+  return html + "</div></section>";
+}
+function eraseStoredCookingSession() {
+  /* W110-02/W111-01 : effacement vérifié par relecture, comme les
+     écritures. Trois issues seulement : "erased" (absence
+     constatée), "failed" (session constatée toujours présente,
+     réessai possible) et "uncertain" (vérification impossible,
+     état réel inconnu — jamais annoncé comme certain). */
+  try { localStorage.removeItem(SESSION_KEY); }
+  catch (e) { /* la relecture ci-dessous constate l’état réel */ }
+  var back = storageGet(SESSION_KEY);
+  if (!back.ok) return "uncertain";
+  return back.value === null ? "erased" : "failed";
+}
+function cookingElapsedMs(session, now) {
+  if (!session) return 0;
+  var elapsed = session.timerAccumulatedMs || 0;
+  if (session.timerRunning && session.timerStartedAt !== null)
+    elapsed += Math.max(0, (now || Date.now()) - session.timerStartedAt);
+  return Math.max(0, elapsed);
+}
+function formatCookingElapsed(ms) {
+  var totalSeconds = Math.floor(Math.max(0, ms) / 1000);
+  var hours = Math.floor(totalSeconds / 3600);
+  var minutes = Math.floor((totalSeconds % 3600) / 60);
+  var seconds = totalSeconds % 60;
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  return hours > 0
+    ? hours + ":" + pad(minutes) + ":" + pad(seconds)
+    : pad(minutes) + ":" + pad(seconds);
+}
+function cookingTimerStarted(session) {
+  return !!session && (session.timerRunning ||
+    session.timerAccumulatedMs > 0);
+}
+function stopCookingTimerDisplay() {
+  if (cookingTimerInterval !== null) {
+    clearInterval(cookingTimerInterval);
+    cookingTimerInterval = null;
+  }
+}
+function updateCookingElapsedDisplay() {
+  var el = document.getElementById("cooking-elapsed");
+  if (el && cookingSession)
+    el.textContent = formatCookingElapsed(
+      cookingElapsedMs(cookingSession));
+}
+function startCookingTimerDisplay() {
+  stopCookingTimerDisplay();
+  updateCookingElapsedDisplay();
+  if (!cookingSession || !cookingSession.inCookingMode ||
+      !cookingSession.timerRunning) return;
+  /* Un seul affichage du temps écoulé, mis à jour en place sans
+     réaffichage : ni position, ni focus, ni coches perturbés. */
+  cookingTimerInterval = setInterval(updateCookingElapsedDisplay, 1000);
+  if (cookingTimerInterval && cookingTimerInterval.unref)
+    cookingTimerInterval.unref();
+}
+function toggleCookingTimer() {
+  if (!cookingSession || !cookingSession.active) return;
+  var session = cookingSession;
+  if (session.timerRunning) {
+    session.timerAccumulatedMs = cookingElapsedMs(session);
+    session.timerRunning = false;
+    session.timerStartedAt = null;
+  } else {
+    session.timerStartedAt = Date.now();
+    session.timerRunning = true;
+  }
+  persistCookingSession();
+}
 /* Lot 6 — G01 liste de courses : coches uniquement en mémoire, jamais
    écrites dans la recette ni le carnet. La session vit tant qu’on reste
    sur la fiche ou sa liste ; quitter la fiche la remet à zéro. */
@@ -757,29 +1427,61 @@ function wakeLockSupported() {
   return typeof navigator !== "undefined" && !!navigator.wakeLock &&
     typeof navigator.wakeLock.request === "function";
 }
-function ensureCookingSession(id) {
-  if (cookingSession && cookingSession.recipeId !== id) endCookingSession();
-  if (!cookingSession) {
-    cookingSession = {
-      recipeId: id, stepIndex: 0, inCookingMode: false,
-      checkedIngredients: {}, doneSteps: {},
-      wakeLockWanted: false, wakeLock: null, wakeLockPending: null,
-      wakeLockState: wakeLockSupported() ? "off" : "unavailable"
-    };
+function ensureCookingSession(id, title) {
+  if (cookingSession && cookingSession.recipeId === id) {
+    if (title) cookingSession.recipeTitle = title;
+    return cookingSession;
   }
+  if (activeCookingSession && activeCookingSession.recipeId === id) {
+    /* W111-02 : aucun verrou orphelin lors d’un remplacement. */
+    releaseCookingWakeLock(cookingSession);
+    if (cookingSession) cookingSession.inCookingMode = false;
+    cookingSession = activeCookingSession;
+    if (title) cookingSession.recipeTitle = title;
+    return cookingSession;
+  }
+  /* Fiche d’une autre recette : session d’affichage éphémère, la
+     session active éventuelle reste conservée telle quelle.
+     W111-02 : libérer le maintien de la session remplacée. */
+  releaseCookingWakeLock(cookingSession);
+  if (cookingSession) cookingSession.inCookingMode = false;
+  cookingSession = newCookingSession(id, title);
   return cookingSession;
 }
-function releaseCookingWakeLock() {
-  if (!cookingSession) return;
-  var lock = cookingSession.wakeLock;
-  cookingSession.wakeLock = null;
+function activateCookingSession(session, title, recipe) {
+  if (title) session.recipeTitle = title;
+  if (recipe) session.recipeFingerprint =
+    cookingRecipeFingerprint(recipe);
+  session.active = true;
+  if (cookingSession && cookingSession !== session) {
+    releaseCookingWakeLock(cookingSession);
+    cookingSession.inCookingMode = false;
+  }
+  if (activeCookingSession && activeCookingSession !== session) {
+    releaseCookingWakeLock(activeCookingSession);
+    activeCookingSession.inCookingMode = false;
+  }
+  activeCookingSession = session;
+  cookingSession = session;
+  persistCookingSession();
+  return session;
+}
+function releaseCookingWakeLock(session) {
+  /* W111-02 : libère le verrou de la session visée (par défaut la
+     session affichée), y compris avant son remplacement en
+     mémoire ; une demande en cours sera libérée à l’octroi car
+     l’état repasse à "off" et la session n’est plus en mode. */
+  session = session || cookingSession;
+  if (!session) return;
+  var lock = session.wakeLock;
+  session.wakeLock = null;
   /* W80-02 : une demande encore en cours n’est pas annulable, mais
      son octroi ultérieur sera libéré immédiatement (voir
      requestCookingWakeLock) car le mode est quitté ou l’option
      désactivée entre-temps. */
-  if (cookingSession.wakeLockState === "on" ||
-      cookingSession.wakeLockState === "pending")
-    cookingSession.wakeLockState = "off";
+  if (session.wakeLockState === "on" ||
+      session.wakeLockState === "pending")
+    session.wakeLockState = "off";
   if (lock) {
     try {
       var released = lock.release();
@@ -787,11 +1489,419 @@ function releaseCookingWakeLock() {
     } catch (e) { /* libération déjà faite par le système : rien à faire */ }
   }
 }
-function endCookingSession() {
+function leaveCookingView() {
+  /* Navigation ou interruption : la session active est conservée
+     (T07), seule la vue éphémère est abandonnée ; le maintien de
+     l’écran est libéré comme à chaque sortie du mode cuisine. */
+  stopCookingTimerDisplay();
   if (!cookingSession) return;
+  cookingSession.inCookingMode = false;
   releaseCookingWakeLock();
-  cookingSession = null;
+  if (!cookingSession.active) cookingSession = null;
 }
+/* V1.1.3 C01 : la session stockée diffère-t-elle de la dernière
+   valeur connue de cette vue ? Constaté avant toute suppression,
+   pour ne pas effacer à l’aveugle l’état d’une autre vue. */
+function cookingSessionChangedInStorage() {
+  return cookingSessionFreshness() === "changed";
+}
+function blockCookingSessionChanged() {
+  cookingSessionBlocked = "read";
+  cookingSessionChangedExternally = true;
+  notice = { type: "err", text: "La session de cuisine a " +
+    "changé ou s’est terminée dans une autre vue : suppression " +
+    "arrêtée, rien n’a été effacé à l’aveugle. Relis la session " +
+    "pour constater son état réel." };
+  return false;
+}
+/* V1.1.4 C01 : avant toute action de cuisine, vérifier le carnet
+   ET la session stockés. Changement ailleurs, état incertain ou
+   lecture impossible : action bloquée avant exécution, jamais
+   déjà accomplie puis annoncée non rejouée. */
+function cookingSessionFreshness() {
+  if (lastKnownSessionRaw === undefined) return "unknown";
+  var got = storageGet(SESSION_KEY);
+  if (!got.ok) return "unreadable";
+  return got.value !== lastKnownSessionRaw ? "changed" : "ok";
+}
+function blockCookingActionIfStale(id) {
+  if (blockUntilOriginalNotebookReread()) return true;
+  if (blockIfNotebookStale()) return true;
+  if (!activeCookingSession) return false;
+  if (cookingSessionBlocked) {
+    renderRecipe(id);
+    return true;
+  }
+  var freshness = cookingSessionFreshness();
+  if (freshness === "ok") return false;
+  cookingSessionBlocked = "read";
+  cookingSessionChangedExternally = freshness === "changed";
+  notice = { type: "err", text: freshness === "changed"
+    ? "Action bloquée et non rejouée : la session de cuisine a " +
+      "changé ou s’est terminée dans une autre vue. Rien n’a " +
+      "été modifié ; relis la session ci-dessous pour constater " +
+      "son état réel, puis refais ton geste."
+    : "Action bloquée et non rejouée : la session de cuisine ne " +
+      "peut pas être relue sur cet appareil, son véritable état " +
+      "n’est pas constaté. Rien n’a été modifié ni recréé à " +
+      "l’aveugle ; relis la session ci-dessous." };
+  renderRecipe(id);
+  return true;
+}
+function endCookingSession() {
+  /* T08/W110-02/W111-01 : fin explicite uniquement (appelée après
+     confirmation). Tant que l’état réel n’est pas constaté par
+     une relecture réussie, aucune suppression non plus : un
+     effacement à vérification échouée ne doit ni recréer ni
+     effacer en aveugle. L’effacement est ensuite tenté et
+     vérifié : constaté sans effet, la session reste active et un
+     nouvel essai est possible ; vérification impossible, l’état
+     est incertain et annoncé comme tel, jamais comme certain. */
+  if (cookingSessionBlocked) {
+    notice = { type: "err", text: cookingSessionEraseUncertain
+      ? "L’effacement de la session n’a pas pu être vérifié : " +
+        "son état réel est incertain. Relis la session pour le " +
+        "constater avant toute écriture ou suppression."
+      : "La session enregistrée n’a pas pu être lue : relis-la " +
+        "pour constater son état réel avant de la terminer." };
+    return false;
+  }
+  if (cookingSessionChangedInStorage())
+    return blockCookingSessionChanged();
+  if (cookingSessionFreshness() !== "ok") {
+    cookingSessionBlocked = "read";
+    notice = { type: "err", text: "La session de cuisine ne peut " +
+      "pas être relue sur cet appareil : suppression arrêtée pour " +
+      "ne rien effacer à l’aveugle. Relis la session pour " +
+      "constater son état réel avant de la terminer." };
+    return false;
+  }
+  var erased = eraseStoredCookingSession();
+  if (erased === "uncertain") {
+    cookingSessionBlocked = "read";
+    cookingSessionEraseUncertain = true;
+    lastKnownSessionRaw = undefined;
+    notice = { type: "err", text: "L’effacement de la session " +
+      "n’a pas pu être vérifié sur cet appareil : son état réel " +
+      "est incertain, elle n’est annoncée ni terminée ni " +
+      "toujours active. Relis la session pour constater son " +
+      "état réel ; aucune écriture ni suppression n’est " +
+      "possible avant cette relecture." };
+    return false;
+  }
+  if (erased !== "erased") {
+    notice = { type: "err", text: "La session de cuisine n’a pas " +
+      "pu être effacée sur cet appareil : elle est toujours " +
+      "active et n’est pas terminée. Réessaie « Terminer la " +
+      "session » quand le stockage redevient accessible." };
+    return false;
+  }
+  stopCookingTimerDisplay();
+  /* W111-02 : maintien de l’écran libéré à la fin de session,
+     session affichée et session active si elles diffèrent. */
+  releaseCookingWakeLock(cookingSession);
+  if (cookingSession) cookingSession.inCookingMode = false;
+  if (activeCookingSession &&
+      activeCookingSession !== cookingSession) {
+    releaseCookingWakeLock(activeCookingSession);
+    activeCookingSession.inCookingMode = false;
+  }
+  activeCookingSession = null;
+  /* Une session d’affichage éphémère d’une autre fiche survit :
+     seule la session active terminée est remise à zéro. */
+  if (cookingSession && cookingSession.active) cookingSession = null;
+  cookingSessionPersistFailed = false;
+  /* Effacement vérifié : l’état réel est établi, plus de blocage. */
+  cookingSessionBlocked = null;
+  cookingSessionEraseUncertain = false;
+  cookingSessionChangedExternally = false;
+  lastKnownSessionRaw = null;
+  return true;
+}
+function confirmEndCookingSession() {
+  if (!activeCookingSession) return false;
+  var title = activeCookingSession.recipeTitle || "cette recette";
+  if (!window.confirm("Terminer la session de cuisine de « " + title +
+      " » et remettre coches, étape et chronomètre à zéro ? " +
+      "La recette ne sera pas modifiée."))
+    return false;
+  if (!endCookingSession()) return false;
+  notice = { type: "ok",
+    text: "Session de cuisine terminée et remise à zéro." };
+  return true;
+}
+function eraseInvalidCookingSession() {
+  /* W110-03 : seul effacement possible sans relecture réussie,
+     explicite et confirmé, du contenu constaté illisible. */
+  if (cookingSessionBlocked !== "invalid") return false;
+  if (!window.confirm("Effacer définitivement cette session de " +
+      "cuisine illisible ? Son contenu ne peut pas être relu ; " +
+      "aucune recette ne sera modifiée."))
+    return false;
+  if (cookingSessionChangedInStorage())
+    return blockCookingSessionChanged();
+  if (cookingSessionFreshness() !== "ok") {
+    cookingSessionBlocked = "read";
+    cookingSessionChangedExternally = false;
+    notice = { type: "err", text: "La session illisible ne peut " +
+      "pas être relue sur cet appareil : suppression arrêtée pour " +
+      "ne rien effacer à l’aveugle. Relis la session pour " +
+      "constater son état réel." };
+    return false;
+  }
+  var erasedInvalid = eraseStoredCookingSession();
+  if (erasedInvalid === "uncertain") {
+    /* W111-01 : même incertitude, même blocage jusqu’à relecture. */
+    cookingSessionBlocked = "read";
+    cookingSessionEraseUncertain = true;
+    lastKnownSessionRaw = undefined;
+    notice = { type: "err", text: "L’effacement de la session " +
+      "illisible n’a pas pu être vérifié : son état réel est " +
+      "incertain. Relis la session pour le constater avant " +
+      "toute écriture ou suppression." };
+    return false;
+  }
+  if (erasedInvalid !== "erased") {
+    notice = { type: "err", text: "La session illisible n’a pas " +
+      "pu être effacée sur cet appareil : elle est toujours là. " +
+      "Réessaie quand le stockage redevient accessible." };
+    return false;
+  }
+  cookingSessionBlocked = null;
+  cookingSessionEraseUncertain = false;
+  cookingSessionChangedExternally = false;
+  lastKnownSessionRaw = null;
+  cookingSessionPersistFailed = false;
+  /* W111-02 : aucun verrou orphelin à l’effacement explicite. */
+  releaseCookingWakeLock(cookingSession);
+  if (cookingSession) cookingSession.inCookingMode = false;
+  if (activeCookingSession &&
+      activeCookingSession !== cookingSession) {
+    releaseCookingWakeLock(activeCookingSession);
+    activeCookingSession.inCookingMode = false;
+  }
+  activeCookingSession = null;
+  if (cookingSession && cookingSession.active) cookingSession = null;
+  notice = { type: "ok",
+    text: "Session de cuisine illisible effacée." };
+  return true;
+}
+function resumeSessionResettingChecks() {
+  /* V1.1.3 M02 : remettre les coches à zéro exige le vrai carnet,
+     jamais la recette d’exemple provisoire. */
+  if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
+  if (activeCookingSession &&
+      blockCookingActionIfStale(activeCookingSession.recipeId))
+    return false;
+  /* W110-01 : décision explicite du cuisinier — reprendre la
+     session devenue incompatible en repartant des coches et de
+     l’étape à zéro, chronomètre conservé, sans aucun
+     rapprochement avec les anciennes positions. */
+  var session = activeCookingSession;
+  if (!session) return false;
+  var recipe = findRecipe(session.recipeId);
+  if (!recipe) return false;
+  session.checkedIngredients = {};
+  session.doneSteps = {};
+  session.stepIndex = 0;
+  session.recipeTitle = recipe.title;
+  session.recipeFingerprint = cookingRecipeFingerprint(recipe);
+  if (cookingSession && cookingSession !== session) {
+    releaseCookingWakeLock(cookingSession);
+    cookingSession.inCookingMode = false;
+  }
+  cookingSession = session;
+  persistCookingSession();
+  renderCookingMode(recipe.id);
+  return true;
+}
+function cookingSessionBannerHtml() {
+  var html = cookingSessionBlockedHtml();
+  /* W111-01 : état incertain, ne pas afficher la session comme
+     « en cours » ni proposer de la terminer avant la relecture.
+     V1.1.3 C01 : même retenue si elle a changé ailleurs. */
+  if (cookingSessionEraseUncertain ||
+      cookingSessionChangedExternally) {
+    if (html) html += cookingSessionPersistWarningHtml();
+    return html;
+  }
+  if (!activeCookingSession) {
+    if (html) html += cookingSessionPersistWarningHtml();
+    return html;
+  }
+  var session = activeCookingSession;
+  /* V1.1.3 M02 : carnet original non lu, la session réelle ne
+     doit pas reprendre sur la recette d’exemple provisoire.
+     Relecture du vrai carnet d’abord ; terminer reste possible,
+     il ne dépend pas du carnet. */
+  if (originalNotebookUnread()) {
+    html += '<section class="card cooking-session-banner no-print" ' +
+      'aria-label="Session de cuisine en cours">' +
+      '<div class="cooking-session-title">Session de cuisine en cours</div>' +
+      '<div class="cooking-session-recipe">' +
+      esc(session.recipeTitle || "") + "</div>" +
+      '<p class="hint">Ton carnet n’a pas pu être lu au ' +
+      "démarrage : la reprise est bloquée pour ne pas cuisiner " +
+      "sur la recette d’exemple affichée à titre provisoire. " +
+      "Relis le carnet pour retrouver ta vraie recette, ses " +
+      "réglages et ta progression.</p>" +
+      cookingSessionPersistWarningHtml() +
+      '<div class="cooking-session-actions">' +
+      '<button class="btn primary cooking-session-btn" ' +
+      'id="btn-session-notebook-reread" type="button">' +
+      "Relire le carnet</button>" +
+      '<button class="btn cooking-session-btn" ' +
+      'id="btn-session-end" type="button">Terminer la session</button>' +
+      "</div></section>";
+    return html;
+  }
+  var recipe = (typeof data !== "undefined" && data)
+    ? findRecipe(session.recipeId) : null;
+  var title = recipe ? recipe.title : (session.recipeTitle || "");
+  var incompatible = cookingSessionIncompatible(session, recipe);
+  var details = [];
+  if (cookingTimerStarted(session))
+    details.push("Temps écoulé : " +
+      formatCookingElapsed(cookingElapsedMs(session)) +
+      (session.timerRunning ? "" : " (en pause)"));
+  /* W110-01 : incompatible, ni étape ni confirmations ne sont
+     affichées — elles ne doivent pas être attribuées aux
+     nouvelles positions. */
+  if (!incompatible && recipe && recipe.timeline &&
+      recipe.timeline.length) {
+    var stepNo = Math.min(session.stepIndex + 1, recipe.timeline.length);
+    var doneCount = recipe.timeline.filter(function (st, i) {
+      return session.doneSteps[i];
+    }).length;
+    details.push("Étape " + stepNo + " sur " + recipe.timeline.length +
+      " · " + doneCount + " confirmée(s)");
+  }
+  html += '<section class="card cooking-session-banner no-print" ' +
+    'aria-label="Session de cuisine en cours">' +
+    '<div class="cooking-session-title">Session de cuisine en cours</div>' +
+    '<div class="cooking-session-recipe">' + esc(title) + "</div>";
+  if (details.length)
+    html += '<div class="cooking-session-details">' +
+      esc(details.join(" · ")) + "</div>";
+  if (incompatible)
+    html += '<p class="hint">La recette a changé depuis le début ' +
+      "de cette session (ingrédients ou chronologie modifiés, " +
+      "réorganisés ou restaurés) : la session est incompatible " +
+      "avec son contenu actuel, et ses confirmations ne seront " +
+      "pas attribuées à d’autres étapes ou ingrédients. " +
+      "Reprends en remettant les coches à zéro, ou termine la " +
+      "session ; sans décision, elle est conservée telle quelle.</p>";
+  else if (!recipe)
+    html += '<p class="hint">Cette recette n’est plus dans le carnet ' +
+      "(corbeille ou restauration) : la session est conservée, " +
+      "termine-la quand tu le décides.</p>";
+  html += cookingSessionPersistWarningHtml();
+  html += '<div class="cooking-session-actions">';
+  if (recipe && incompatible && !cookingSessionBlocked)
+    html += '<button class="btn primary cooking-session-btn" ' +
+      'id="btn-session-reset-checks" type="button">' +
+      "Reprendre, coches remises à zéro</button>";
+  else if (recipe && !cookingSessionBlocked)
+    html += '<button class="btn primary cooking-session-btn" ' +
+      'id="btn-session-resume" type="button">Reprendre la session</button>';
+  html += '<button class="btn cooking-session-btn" ' +
+    'id="btn-session-end" type="button">Terminer la session</button>' +
+    "</div></section>";
+  return html;
+}
+function bindCookingSessionAlerts(rerender, retryRerender) {
+  var reread = document.getElementById("btn-session-reread");
+  if (reread) reread.addEventListener("click", function () {
+    rereadCookingSession();
+    rerender();
+  });
+  var erase = document.getElementById("btn-session-erase-invalid");
+  if (erase) erase.addEventListener("click", function () {
+    eraseInvalidCookingSession();
+    rerender();
+  });
+  var retry = document.getElementById("btn-session-persist-retry");
+  if (retry) retry.addEventListener("click", function () {
+    persistCookingSession();
+    (retryRerender || rerender)();
+  });
+}
+function bindCookingSessionBanner(rerender) {
+  bindCookingSessionAlerts(rerender);
+  var notebookReread =
+    document.getElementById("btn-session-notebook-reread");
+  if (notebookReread)
+    notebookReread.addEventListener("click", function () {
+      blockUntilOriginalNotebookReread();
+    });
+  var resume = document.getElementById("btn-session-resume");
+  if (resume) resume.addEventListener("click", function () {
+    if (activeCookingSession)
+      enterCookingMode(activeCookingSession.recipeId);
+  });
+  var reset = document.getElementById("btn-session-reset-checks");
+  if (reset) reset.addEventListener("click", function () {
+    resumeSessionResettingChecks();
+  });
+  var end = document.getElementById("btn-session-end");
+  if (end) end.addEventListener("click", function () {
+    /* W110-02 : réafficher en cas de fin ou d’échec, pour montrer
+       l’erreur et la session toujours active ; annuler ne change
+       rien à l’écran. */
+    var noticeBefore = notice;
+    if (confirmEndCookingSession() || notice !== noticeBefore)
+      rerender();
+  });
+}
+function enterCookingMode(id) {
+  /* V1.1.3 M02 : cuisiner exige la lecture du vrai carnet. */
+  if (blockUntilOriginalNotebookReread()) return false;
+  /* V1.1.3 C01 : jamais cuisiner ni écrire la session depuis
+     une fiche périmée d’une autre vue ; relire d’abord. */
+  if (blockIfNotebookStale()) return false;
+  if (!data) { renderRecovery(); return false; }
+  var r = findRecipe(id);
+  if (!r) { renderHome(); return false; }
+  /* W110-03 : session enregistrée non lue, aucune écriture avant
+     relecture réussie. La tentative déclenche la relecture ; si
+     elle réussit, l’état réel est adopté et l’action n’est pas
+     rejouée automatiquement. */
+  if (cookingSessionBlocked) {
+    if (cookingSessionBlocked === "read") rereadCookingSession();
+    else notice = { type: "err", text: "Session de cuisine " +
+      "illisible conservée telle quelle : relis-la ou efface-la " +
+      "explicitement ci-dessous avant de commencer une session." };
+    renderRecipe(id);
+    return false;
+  }
+  if (activeCookingSession && activeCookingSession.recipeId !== id) {
+    var otherTitle = activeCookingSession.recipeTitle ||
+      "une autre recette";
+    if (!window.confirm("Une session de cuisine est en cours sur « " +
+        otherTitle + " ». La terminer et commencer une session sur « " +
+        r.title + " » ? Ses coches et son chronomètre seront remis " +
+        "à zéro, sans modifier aucune recette."))
+      return false;
+    /* W110-02 : si l’effacement échoue, ne rien commencer. */
+    if (!endCookingSession()) { renderRecipe(id); return false; }
+  }
+  if (activeCookingSession &&
+      cookingSessionIncompatible(activeCookingSession, r)) {
+    notice = { type: "err", text: "La recette a changé depuis le " +
+      "début de cette session : elle est incompatible avec son " +
+      "contenu actuel. Reprends en remettant les coches à zéro, " +
+      "ou termine la session ci-dessous." };
+    renderRecipe(id);
+    return false;
+  }
+  var session = ensureCookingSession(r.id, r.title);
+  activateCookingSession(session, r.title, r);
+  renderCookingMode(r.id);
+  return true;
+}
+activeCookingSession = loadStoredCookingSession();
+cookingSession = activeCookingSession;
 function requestCookingWakeLock() {
   if (!cookingSession) return Promise.resolve(false);
   var session = cookingSession;
@@ -864,8 +1974,13 @@ function cookingVisibilityChanged() {
   });
 }
 if (typeof document !== "undefined" &&
-    typeof document.addEventListener === "function")
+    typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", cookingVisibilityChanged);
+  /* T07 : au retour au premier plan, le temps écoulé affiché est
+     recalculé depuis l’horodatage conservé, sans rien valider. */
+  document.addEventListener("visibilitychange",
+    updateCookingElapsedDisplay);
+}
 function normalizeText(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -897,6 +2012,14 @@ function saveDraft() {
   if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
   if (blockUntilOriginalNotebookReread())
     return { ok: false, error: "carnet-non-relu" };
+  if (blockIfNotebookStale())
+    return { ok: false, error: "carnet-a-relire" };
+  /* V1.1.4 C01 : brouillon obsolète, enregistrement définitivement
+     bloqué, au deuxième et troisième appui comme au premier, tant
+     que Michel n’a pas explicitement choisi de repartir de la
+     recette actualisée. La saisie reste conservée et affichée. */
+  if (draftObsolete)
+    return { ok: false, error: "brouillon-obsolete" };
   if (!draft.title.trim()) return { ok: false, error: "titre-manquant" };
   var untitled = draft.tiles.filter(function (t) {
     return !t.title.trim() && (t.mode.trim() || t.temp.trim() ||
@@ -940,6 +2063,10 @@ function saveDraft() {
 }
 function duplicateDraft(id) {
   if (blockUntilOriginalNotebookReread()) return null;
+  if (blockIfNotebookStale()) return null;
+  /* V1.1.4 C01 : ne jamais remplacer en silence un brouillon
+     obsolète conservé. */
+  if (draftObsolete && draft) { renderEditHub(draft.id); return null; }
   var r = findRecipe(id);
   if (!r) return null;
   draft = clone(r);
@@ -951,11 +2078,13 @@ function duplicateDraft(id) {
   draft.rating = null;
   draftIsNew = true;
   draftDirty = true;
+  draftObsolete = false;
   return draft;
 }
 function trashRecipe(id) {
   if (blockWhileImportUncertain()) return false;
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   data.recipes = data.recipes.filter(function (x) { return x.id !== id; });
@@ -965,6 +2094,7 @@ function trashRecipe(id) {
 function restoreFromTrash(id) {
   if (blockWhileImportUncertain()) return false;
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
   if (!entry) return false;
   if (data.recipes.some(function (r) { return r.id === id; })) return false;
@@ -975,6 +2105,7 @@ function restoreFromTrash(id) {
 function deleteFromTrash(id) {
   if (blockWhileImportUncertain()) return false;
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   data.trash = data.trash.filter(function (e) { return e.recipe.id !== id; });
   return persistOrWarn("Recette supprimée définitivement.");
 }
@@ -982,6 +2113,8 @@ function addCategory(name) {
   if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
   if (blockUntilOriginalNotebookReread())
     return { ok: false, error: "carnet-non-relu" };
+  if (blockIfNotebookStale())
+    return { ok: false, error: "carnet-a-relire" };
   name = String(name || "").trim();
   if (!name) return { ok: false, error: "vide" };
   if (data.categories.some(function (c) { return c.name.trim().toLowerCase() === name.toLowerCase(); }))
@@ -993,6 +2126,8 @@ function renameCategory(id, name) {
   if (blockWhileImportUncertain()) return { ok: false, error: "import-incertain" };
   if (blockUntilOriginalNotebookReread())
     return { ok: false, error: "carnet-non-relu" };
+  if (blockIfNotebookStale())
+    return { ok: false, error: "carnet-a-relire" };
   name = String(name || "").trim();
   if (!name) return { ok: false, error: "vide" };
   if (data.categories.some(function (c) {
@@ -1006,6 +2141,7 @@ function renameCategory(id, name) {
 function removeCategory(id) {
   if (blockWhileImportUncertain()) return false;
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   data.categories = data.categories.filter(function (c) { return c.id !== id; });
   data.recipes.forEach(function (r) {
     r.categoryIds = (r.categoryIds || []).filter(function (x) { return x !== id; });
@@ -1019,6 +2155,7 @@ function removeCategory(id) {
 function toggleFavorite(id) {
   if (blockWhileImportUncertain()) return false;
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   r.favorite = !r.favorite;
@@ -1044,6 +2181,7 @@ function ratingDisplayHtml(r) {
 function setRecipeRating(id, rating) {
   if (blockWhileImportUncertain()) return false;
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   if (rating !== null &&
@@ -1078,6 +2216,7 @@ function bindUnsavedBanner() {
   if (retryMigrationBtn) retryMigrationBtn.addEventListener("click", function () {
     if (blockWhileImportUncertain()) return;
     if (blockUntilOriginalNotebookReread()) return;
+    if (blockIfNotebookStale()) return;
     retryMigration();
     renderHome();
   });
@@ -1085,6 +2224,9 @@ function bindUnsavedBanner() {
   if (retry) retry.addEventListener("click", function () {
     if (blockWhileImportUncertain()) return;
     if (blockUntilOriginalNotebookReread()) return;
+    /* V1.1.3 C01/M04 : réessayer commence par relire si l’état
+       est incertain ou a changé ailleurs, jamais par réécrire. */
+    if (blockIfNotebookStale()) return;
     if (persistOrWarn("Modifications enregistrées sur cet appareil.")) renderHome();
     else renderSettings();
   });
@@ -1122,12 +2264,14 @@ function renderNav() {
   });
 }
 function findRecipe(id) {
+  if (!data) return null;
   for (var i = 0; i < data.recipes.length; i++)
     if (data.recipes[i].id === id) return data.recipes[i];
   return null;
 }
 function persistOrWarn(successText) {
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   var res = saveData(data);
   if (res.ok) {
     unsavedChanges = false;
@@ -1135,10 +2279,20 @@ function persistOrWarn(successText) {
     return true;
   }
   unsavedChanges = true;
-  notice = { type: "err", text: res.phase === "verify"
+  notice = { type: "err", text: res.phase === "conflict"
+    ? "Enregistrement arrêté : le carnet a changé dans une autre " +
+      "vue depuis son ouverture, rien n’a été écrasé. Relis le " +
+      "carnet (bouton ci-dessous ou export) puis refais ton geste."
+    : res.phase === "unreadable"
+    ? "Enregistrement arrêté : le véritable état du carnet n’a " +
+      "pas pu être relu et vérifié, rien n’a été écrit à " +
+      "l’aveugle. Réessaie quand le stockage redevient accessible."
+    : res.phase === "verify"
     ? "Enregistrement incertain sur cet appareil (" + res.error.message +
       "). L’écriture a eu lieu mais sa relecture a échoué : tes modifications sont peut-être déjà conservées. " +
-      "Exporte une sauvegarde JSON depuis les Réglages avant de fermer."
+      "Écritures et exports du carnet courant sont bloqués jusqu’à " +
+      "une relecture constatant l’état réel ; l’export de la " +
+      "sauvegarde de sécurité reste disponible dans les Réglages."
     : "Enregistrement impossible sur cet appareil (" + res.error.message +
       "). Tes modifications restent affichées mais ne sont pas conservées : exporte une sauvegarde JSON depuis les Réglages." };
   return false;
@@ -1147,15 +2301,60 @@ function persistOrWarn(successText) {
 /* ---------- Écran de récupération (W01) ---------- */
 function renderRecovery() {
   if (blockWhileImportUncertain()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
   renderNav();
+  /* V1.1.3 C02 variante corruption : une copie de sécurité valide
+     peut exister alors que le carnet actif est illisible. Elle
+     est proposée à l’export ici, et l’effet d’une restauration
+     ou d’une réinitialisation sur elle est annoncé avant toute
+     confirmation, jamais écrasée en silence. */
+  var safety = safetyBackupState();
+  var safetyHtml = "";
+  if (safety.status === "valid") {
+    safetyHtml = "<p>Une <strong>sauvegarde de sécurité valide</strong> " +
+      "existe sur cet appareil (" + safety.count + " recette(s)" +
+      (safety.savedAt ? ", " + esc(safety.savedAt.slice(0, 10)) : "") +
+      "). Exporte-la avant de restaurer ou de réinitialiser : " +
+      "ces opérations la remplaceront par la préservation des " +
+      "données illisibles actuelles.</p>" +
+      '<div class="toolbar">' +
+      '<button class="btn" id="btn-recovery-safety-export">' +
+      "Exporter la sauvegarde de sécurité</button></div>";
+  } else if (safety.status === "raw") {
+    safetyHtml = "<p>Des données brutes préservées existent dans " +
+      "la sauvegarde de sécurité. Exporte-les avant de restaurer " +
+      "ou de réinitialiser : ces opérations les remplaceront.</p>" +
+      '<div class="toolbar">' +
+      '<button class="btn" id="btn-recovery-safety-export">' +
+      "Exporter la sauvegarde de sécurité</button></div>";
+  } else if (safety.status === "invalid") {
+    safetyHtml = "<p>La copie présente dans l’emplacement de " +
+      "sécurité est <strong>invalide</strong> (" +
+      esc(safety.error) + ") : ce n’est pas une sauvegarde de " +
+      "sécurité valide et elle ne peut pas être restaurée. " +
+      "Tu peux exporter son contenu brut avant de restaurer ou " +
+      "de réinitialiser, opérations qui la remplaceront.</p>" +
+      '<div class="toolbar">' +
+      '<button class="btn" id="btn-recovery-safety-export">' +
+      "Exporter la copie invalide (données brutes)</button></div>";
+  } else if (safety.status === "unreadable") {
+    safetyHtml = "<p>La sauvegarde de sécurité est " +
+      "<strong>temporairement inaccessible</strong> sur cet " +
+      "appareil : son véritable état n’est pas constaté. " +
+      "Restauration et réinitialisation sont interrompues tant " +
+      "qu’elle ne peut pas être relue, pour ne pas écraser une " +
+      "éventuelle copie valide. Réessaie quand le stockage " +
+      "redevient accessible.</p>";
+  }
+  safetyHtml += safetyOrphanHtml();
   app.innerHTML = "<h1>Carnet illisible</h1>" + noticeHtml() +
     '<div class="card"><p style="margin-top:0">' + esc(state.error) + "</p>" +
     "<p>Tes données existantes n’ont <strong>pas</strong> été supprimées ni remplacées. " +
     "Tu peux les exporter telles quelles pour tenter une récupération, restaurer une sauvegarde JSON valide, " +
     "ou réinitialiser le carnet — uniquement si tu le décides explicitement.</p>" +
+    safetyHtml +
     '<div class="toolbar">' +
     '<button class="btn" id="btn-raw-export">Exporter les données brutes</button>' +
     '<button class="btn" id="btn-import">Restaurer une sauvegarde JSON</button>' +
@@ -1164,9 +2363,18 @@ function renderRecovery() {
     "</div></div>" +
     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   window.scrollTo(0, 0);
+  bindUnsavedBanner();
   document.getElementById("btn-raw-export").addEventListener("click", function () {
     downloadText(state.raw || "", "mes-recettes-air-fryer-donnees-brutes.json");
   });
+  var safetyExport = document.getElementById("btn-recovery-safety-export");
+  if (safetyExport) safetyExport.addEventListener("click", function () {
+    /* Export d’une véritable sauvegarde déjà préservée : toujours
+       disponible, y compris en état incertain ou illisible ;
+       état relu au moment du geste, jamais périmé. */
+    exportSafetyState(safetyBackupState());
+  });
+  bindSafetyOrphanExport();
   var fileInput = document.getElementById("file-import");
   document.getElementById("btn-import").addEventListener("click", function () { fileInput.click(); });
   fileInput.addEventListener("change", function () {
@@ -1177,28 +2385,82 @@ function renderRecovery() {
     /* W90-01 : réinitialisation seulement depuis un carnet corrompu
        relu, jamais depuis des données provisoires. */
     if (blockUntilOriginalNotebookReread()) return;
-    if (!window.confirm("Réinitialiser le carnet ? Les données illisibles actuelles seront remplacées par la recette initiale. Pense à exporter les données brutes avant, si tu veux pouvoir les récupérer."))
-      return;
-    var preserved = storageSet(SAFETY_KEY, JSON.stringify({
-      savedAt: new Date().toISOString(), raw: state.raw
-    }));
-    if (!preserved.ok) {
-      notice = { type: "err", text: "Réinitialisation interrompue : la préservation des données brutes a échoué (" +
-        preserved.error.message + "). Rien n’a été modifié." };
+    if (blockIfNotebookStale()) return;
+    /* V1.1.4 C02 : sauvegarde de sécurité temporairement
+       inaccessible, son état n’est pas constaté : interrompre
+       avant confirmation, ne jamais écraser une éventuelle copie
+       valide à l’aveugle. */
+    var currentSafety = safetyBackupState();
+    if (currentSafety.status === "unreadable") {
+      notice = { type: "err", text: "Réinitialisation interrompue : " +
+        "la sauvegarde de sécurité est temporairement " +
+        "inaccessible, son véritable état n’est pas constaté. " +
+        "Rien n’a été modifié ; réessaie quand le stockage " +
+        "redevient accessible." };
       renderRecovery();
       return;
     }
+    var resetMessage = "Réinitialiser le carnet ? Les données illisibles actuelles seront remplacées par la recette initiale. Pense à exporter les données brutes avant, si tu veux pouvoir les récupérer." +
+      safetyReplacementWarning(currentSafety,
+        "la préservation des données illisibles");
+    if (!window.confirm(resetMessage))
+      return;
+    /* V1.1.4 C01/C02 : une autre vue a pu écrire pendant la
+       confirmation, et la copie a pu devenir inaccessible ;
+       revérifier les deux avant de toucher à quoi que ce soit. */
+    if (blockIfNotebookStale()) return;
+    if (safetyBackupState().status === "unreadable") {
+      notice = { type: "err", text: "Réinitialisation interrompue : " +
+        "la sauvegarde de sécurité est devenue temporairement " +
+        "inaccessible, son véritable état n’est pas constaté. " +
+        "Rien n’a été modifié ; réessaie quand le stockage " +
+        "redevient accessible." };
+      renderRecovery();
+      return;
+    }
+    /* V1.1.4 C02 : écrire et vérifier le carnet initial AVANT de
+       remplacer la copie de sécurité par les données illisibles.
+       Un échec, même double, laisse alors la copie précédente
+       intacte dans son emplacement, jamais annoncée préservée à
+       tort. La préservation des données illisibles ne remplace la
+       copie qu’une fois la réinitialisation constatée, comme
+       annoncé avant confirmation. */
+    var rawBefore = state.raw;
     var fresh = clone(SEED);
     var res = saveData(fresh);
     if (!res.ok) {
-      notice = { type: "err", text: "Réinitialisation impossible : " + res.error.message };
+      notice = { type: "err", text: res.phase === "verify"
+        ? "Réinitialisation incertaine : l’écriture a eu lieu mais sa relecture a échoué (" +
+          res.error.message + "). Le carnet initial est peut-être déjà en place ; " +
+          "écritures et exports du carnet courant sont bloqués jusqu’à relecture. " +
+          "La sauvegarde de sécurité précédente n’a pas été touchée."
+        : "Réinitialisation impossible : " + res.error.message +
+          " Le carnet illisible est inchangé et la sauvegarde de " +
+          "sécurité précédente est préservée, elle n’a pas été touchée." };
+      if (res.phase === "verify") unsavedChanges = true;
       renderRecovery();
       return;
     }
+    var preserved = preserveSafetyBackup({
+      savedAt: new Date().toISOString(), raw: rawBefore
+    });
     data = fresh;
     state = { status: "ok", data: data, raw: null, error: null };
     notebookReadable = true;
-    notice = { type: "ok", text: "Carnet réinitialisé avec la recette initiale." };
+    draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
+    pendingImport = null;
+    notice = preserved.ok
+      ? { type: "ok", text: "Carnet réinitialisé avec la recette initiale. " +
+          "Les données illisibles sont préservées dans la sauvegarde de sécurité." }
+      : { type: "err", text: "Carnet réinitialisé avec la recette " +
+          "initiale, mais la préservation des données illisibles " +
+          "dans la sauvegarde de sécurité a échoué (" +
+          preserved.error.message + ") : elles ne sont pas " +
+          "préservées là" +
+          (preserved.previousPreserved
+            ? ", la sauvegarde de sécurité précédente est en revanche préservée."
+            : ", et la précédente sauvegarde n’a pas pu être remise en place : exporte-la depuis les Réglages avant de fermer l’application.") };
     currentTab = "recettes";
     renderHome();
   });
@@ -1207,7 +2469,7 @@ function renderRecovery() {
 /* ---------- Accueil : Recettes ---------- */
 function renderHome() {
   if (blockWhileImportUncertain()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
   currentTab = "recettes";
@@ -1219,7 +2481,7 @@ function renderHome() {
     '<button class="import-recipe-btn" id="btn-import-recipe" type="button" aria-label="Importer une recette">Importer</button>' +
     "</div>" +
     '<input type="file" id="file-import-recipe" accept=".json,application/json" class="hidden">' +
-    noticeHtml();
+    noticeHtml() + cookingSessionBannerHtml();
   if (state.error && state.status !== "ok")
     html += '<div class="notice err">' + esc(state.error) + "</div>";
   html += '<label class="hidden" for="search">Rechercher</label>' +
@@ -1281,6 +2543,7 @@ function renderHome() {
   html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   bindUnsavedBanner();
+  bindCookingSessionBanner(renderHome);
   var search = document.getElementById("search");
   search.addEventListener("input", function () {
     searchQuery = search.value;
@@ -1322,6 +2585,7 @@ function renderHome() {
     el.addEventListener("click", function (e) {
       e.stopPropagation();
       if (blockUntilOriginalNotebookReread()) return;
+      if (blockIfNotebookStale()) return;
       toggleFavorite(el.getAttribute("data-heart"));
       renderHome();
     });
@@ -1334,6 +2598,7 @@ function renderHome() {
        d’ouvrir le sélecteur. */
     var wasReadable = notebookReadable;
     if (!ensureImportNotebookReadable()) return;
+    if (blockIfNotebookStale()) return;
     if (!wasReadable) {
       renderHome();
       document.getElementById("file-import-recipe").click();
@@ -1348,7 +2613,7 @@ function renderHome() {
 }
 
 /* ---------- Fiche recette ---------- */
-function ingredientsSection(items, checkable) {
+function ingredientsSection(items, checkable, hideChecks) {
   if (!items.length) return "";
   var html = "<h2>Ingrédients</h2>" + '<div class="card">';
   var inList = false;
@@ -1361,7 +2626,9 @@ function ingredientsSection(items, checkable) {
       /* B04 : grande case tactile, session seulement, recette intacte.
          La fiche imprimable et la prévisualisation restent sans cases. */
       if (inList) { html += "</ul>"; inList = false; }
-      var checked = !!(cookingSession &&
+      /* W110-01 : session incompatible, aucune coche affichée —
+         elle ne doit pas être attribuée à un autre ingrédient. */
+      var checked = !hideChecks && !!(cookingSession &&
         cookingSession.checkedIngredients[index]);
       html += '<button class="ingredient-check' + (checked ? " done" : "") +
         '" type="button" data-ingredient-index="' + index +
@@ -1416,7 +2683,8 @@ function recipeContentHtml(r, checkableIngredients, ratingHtml) {
         '<div class="price-note">Coût estimé</div>';
     html += "</section>";
   }
-  html += ingredientsSection(r.ingredients, checkableIngredients);
+  html += ingredientsSection(r.ingredients, checkableIngredients,
+    cookingSessionIncompatible(cookingSession, r));
   html += listSection("Préparation", r.preparation);
 
   if (r.tiles.length) {
@@ -1492,9 +2760,10 @@ function renderRecipe(id) {
   if (blockWhileImportUncertain()) return;
   var r = findRecipe(id);
   if (!r) { renderHome(); return; }
-  ensureCookingSession(r.id);
+  ensureCookingSession(r.id, r.title);
   ensureShoppingSession(r.id);
   cookingSession.inCookingMode = false;
+  stopCookingTimerDisplay();
   releaseCookingWakeLock();
   collectCurrentSection = null;
   renderNav();
@@ -1504,7 +2773,8 @@ function renderRecipe(id) {
     '<button class="cooking-mode-btn" id="btn-cooking-mode" type="button">Mode cuisine</button>' +
     '<button class="actions-jump" id="btn-actions-top" type="button" ' +
     'aria-label="Aller aux actions en bas de la recette">Actions ↓</button></span></div>' +
-    noticeHtml() + recipeContentHtml(r, true, ratingSectionHtml(r));
+    noticeHtml() + cookingSessionBannerHtml() +
+    recipeContentHtml(r, true, ratingSectionHtml(r));
   html += '<div class="toolbar no-print" id="recipe-actions">' +
     '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
     '<button class="btn" id="btn-shopping-list">Liste de courses</button>' +
@@ -1517,9 +2787,10 @@ function renderRecipe(id) {
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
+  bindCookingSessionBanner(function () { renderRecipe(r.id); });
   document.getElementById("btn-back").addEventListener("click", renderHome);
   document.getElementById("btn-cooking-mode").addEventListener("click", function () {
-    renderCookingMode(r.id);
+    enterCookingMode(r.id);
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-rating]"),
     function (el) {
@@ -1554,10 +2825,35 @@ function renderRecipe(id) {
   Array.prototype.forEach.call(app.querySelectorAll("[data-ingredient-index]"),
     function (el) {
       el.addEventListener("click", function () {
+        /* V1.1.3 M02 : cocher pour la session exige le vrai
+           carnet, jamais la recette d’exemple provisoire. */
+        if (blockUntilOriginalNotebookReread()) return;
+        if (cookingSession.active &&
+            blockCookingActionIfStale(r.id))
+          return;
+        /* W110-01 : session incompatible, ne rien cocher avant la
+           décision explicite affichée dans la bannière. */
+        if (cookingSessionIncompatible(cookingSession, r)) {
+          renderRecipe(r.id);
+          return;
+        }
         var index = el.getAttribute("data-ingredient-index");
         if (cookingSession.checkedIngredients[index])
           delete cookingSession.checkedIngredients[index];
         else cookingSession.checkedIngredients[index] = true;
+        /* T07 : coche conservée si la session est active.
+           W110-04 : avertissement immédiat en place si la
+           conservation échoue, sans réafficher la fiche. */
+        if (cookingSession.active) {
+          persistCookingSession();
+          /* V1.1.3 C01 : session changée ailleurs, afficher la
+             carte de relecture plutôt que la seule coche. */
+          if (cookingSessionChangedExternally) {
+            renderRecipe(r.id);
+            return;
+          }
+          updateSessionPersistWarning();
+        }
         /* W80-01 : mise à jour de la seule case, sans re-rendu de la
            fiche — la position de défilement est conservée. */
         var checked = !!cookingSession.checkedIngredients[index];
@@ -1589,6 +2885,7 @@ function renderRecipe(id) {
   });
   document.getElementById("btn-heart").addEventListener("click", function () {
     if (blockUntilOriginalNotebookReread()) return;
+    if (blockIfNotebookStale()) return;
     toggleFavorite(r.id); renderRecipe(r.id);
   });
   document.getElementById("btn-duplicate").addEventListener("click", function () {
@@ -1596,6 +2893,7 @@ function renderRecipe(id) {
   });
   document.getElementById("btn-trash").addEventListener("click", function () {
     if (blockUntilOriginalNotebookReread()) return;
+    if (blockIfNotebookStale()) return;
     if (!window.confirm("Placer « " + r.title + " » dans la corbeille ? Elle pourra être restaurée depuis les Réglages."))
       return;
     trashRecipe(r.id);
@@ -1794,34 +3092,74 @@ function renderShoppingList(id) {
   });
 }
 
-/* ---------- Lot 5 : mode cuisine (D02/D03/D08) ---------- */
+/* ---------- Mode cuisine : lot 5 + V1.1.0 T01–T08 ----------
+   Temps écoulé et progression indépendants : le chronomètre,
+   déclenché manuellement, ne valide aucune étape, ne bloque rien
+   et ne recalcule ni durées, ni températures, ni chronologie.
+   Navigation libre, confirmation manuelle décochable, étape
+   suivante discrète, chronologie complète accessible, session
+   conservée et reprise (T07), fin explicite (T08). */
 function exitCookingMode(id) {
+  /* Sortie du mode : retour fiche, session active conservée,
+     maintien de l’écran libéré. */
   if (cookingSession) {
     cookingSession.inCookingMode = false;
+    stopCookingTimerDisplay();
     releaseCookingWakeLock();
   }
   renderRecipe(id);
 }
 function renderCookingMode(id) {
   if (blockWhileImportUncertain()) return;
+  /* V1.1.3 M02 : jamais de cuisine sur la recette d’exemple. */
+  if (blockUntilOriginalNotebookReread()) return;
+  if (blockIfNotebookStale()) return;
+  if (!data) { renderRecovery(); return; }
+  /* V1.1.3 C01 : session changée ailleurs, décision sur la
+     fiche après relecture, pas de progression sur l’ancienne. */
+  if (cookingSessionChangedExternally) { renderRecipe(id); return; }
   var r = findRecipe(id);
   if (!r) { renderHome(); return; }
-  ensureCookingSession(r.id);
-  cookingSession.inCookingMode = true;
+  if (activeCookingSession && activeCookingSession.recipeId !== id) {
+    /* Jamais d’écrasement silencieux : retour à la fiche, où la
+       bannière propose de reprendre ou terminer la session. */
+    notice = { type: "err", text: "Une session de cuisine est déjà " +
+      "en cours sur une autre recette : elle est conservée. " +
+      "Reprends-la ou termine-la avant d’en commencer une autre." };
+    renderRecipe(id);
+    return;
+  }
+  if (cookingSessionBlocked && !activeCookingSession) {
+    /* W110-03 : pas d’activation tant que la session enregistrée
+       n’a pas été relue ; décision sur la fiche. */
+    renderRecipe(id);
+    return;
+  }
+  if (activeCookingSession &&
+      cookingSessionIncompatible(activeCookingSession, r)) {
+    /* W110-01 : décision explicite sur la fiche avant reprise. */
+    renderRecipe(id);
+    return;
+  }
+  var session = ensureCookingSession(r.id, r.title);
+  if (!session.active) activateCookingSession(session, r.title, r);
+  session.inCookingMode = true;
   collectCurrentSection = null;
   renderNav();
   var steps = r.timeline || [];
-  if (cookingSession.stepIndex >= steps.length)
-    cookingSession.stepIndex = Math.max(0, steps.length - 1);
-  var index = cookingSession.stepIndex;
-  var doneCount = steps.filter(function (s, i) {
-    return cookingSession.doneSteps[i];
+  if (session.stepIndex >= steps.length)
+    session.stepIndex = Math.max(0, steps.length - 1);
+  if (session.stepIndex < 0) session.stepIndex = 0;
+  var index = session.stepIndex;
+  var doneCount = steps.filter(function (st, i) {
+    return session.doneSteps[i];
   }).length;
-  var wakeOn = cookingSession.wakeLockState === "on" ||
-    cookingSession.wakeLockState === "pending";
+  var wakeOn = session.wakeLockState === "on" ||
+    session.wakeLockState === "pending";
   var wakeLabel = wakeOn
     ? "Garder l’écran allumé : oui"
     : "Garder l’écran allumé : non";
+  var timerOn = cookingTimerStarted(session);
   var html = '<div class="top-row no-print">' +
     '<button class="back" id="btn-cooking-quit" type="button">‹ Quitter</button>' +
     '<span class="cooking-progress-label">' +
@@ -1829,19 +3167,52 @@ function renderCookingMode(id) {
       : "Mode cuisine") + "</span></div>" +
     noticeHtml() +
     '<p class="subtitle cooking-recipe-title">' + esc(r.title) + "</p>";
+  /* T01/T02/T03 : temps écoulé, seulement s’il est activé, distinct
+     du moment prévu affiché dans la carte d’étape. Sans démarrage,
+     tout le mode cuisine reste pleinement utilisable. */
+  html += '<section class="card cooking-timer no-print" ' +
+    'aria-label="Chronomètre général">' +
+    '<div class="cooking-timer-main">' +
+    '<span class="cooking-timer-label">Temps écoulé</span>' +
+    '<span class="cooking-elapsed" id="cooking-elapsed">' +
+    formatCookingElapsed(cookingElapsedMs(session)) + "</span></div>" +
+    '<button class="btn cooking-timer-btn" id="btn-cooking-timer" ' +
+    'type="button" aria-pressed="' +
+    (session.timerRunning ? "true" : "false") + '">' +
+    (!timerOn ? "Démarrer le chronomètre"
+      : session.timerRunning ? "Pause" : "Reprendre") +
+    "</button>" +
+    '<p class="hint">' + (!timerOn
+      ? "Facultatif : tu peux cuisiner sans chronomètre. "
+      : session.timerRunning ? "Chronomètre en cours. "
+      : "Chronomètre en pause. ") +
+    "Il ne valide aucune étape et ne bloque rien.</p></section>";
+  html += cookingSessionBlockedHtml() +
+    cookingSessionPersistWarningHtml();
+  if (r.tiles && r.tiles.length) {
+    html += '<div class="chips cooking-settings" ' +
+      'aria-label="Réglages de cuisson">';
+    r.tiles.forEach(function (t) {
+      html += '<span class="chip ' + esc(t.kind) + '">' +
+        esc(t.title) + (t.mode ? " · " + esc(t.mode) : "") +
+        (t.temp ? " · " + esc(t.temp) + " °C" : "") + "</span>";
+    });
+    html += "</div>";
+  }
   if (steps.length) {
     html += '<div class="cooking-progress" role="img" aria-label="Progression : ' +
       doneCount + " étape(s) terminée(s) sur " + steps.length + '">';
-    steps.forEach(function (s, i) {
+    steps.forEach(function (st, i) {
       html += '<span class="cooking-dot' +
-        (cookingSession.doneSteps[i] ? " done" : "") +
+        (session.doneSteps[i] ? " done" : "") +
         (i === index ? " current" : "") + '">' +
-        (cookingSession.doneSteps[i] ? "✓" : (i + 1)) + "</span>";
+        (session.doneSteps[i] ? "✓" : (i + 1)) + "</span>";
     });
     html += "</div>";
     var step = steps[index];
-    var done = !!cookingSession.doneSteps[index];
+    var done = !!session.doneSteps[index];
     html += '<section class="step-card cooking-step' + (done ? " done" : "") + '">' +
+      '<div class="cooking-planned-label">Moment prévu</div>' +
       '<div class="when">' + esc(step.time) + "</div>";
     if (step.title)
       html += '<div class="step-title">' + esc(step.title) + "</div>";
@@ -1853,31 +3224,72 @@ function renderCookingMode(id) {
       '<button class="cooking-done-btn' + (done ? " done" : "") +
       '" id="btn-cooking-done" type="button" aria-pressed="' +
       (done ? "true" : "false") + '">' +
-      (done ? "✓ Étape terminée" : "Marquer comme terminée") +
-      "</button></section>" +
-      '<div class="cooking-nav no-print">' +
+      (done ? "✓ Étape terminée" : "Confirmer : action réalisée") +
+      "</button>" +
+      (done
+        ? '<p class="hint cooking-done-hint">Confirmée par toi. ' +
+          "Touche à nouveau pour annuler la confirmation.</p>"
+        : "") +
+      "</section>";
+    /* T06 : étape suivante discrète, moment et intitulé seulement. */
+    if (index < steps.length - 1) {
+      var next = steps[index + 1];
+      html += '<p class="cooking-next">Ensuite : ' + esc(next.time) +
+        (next.title ? " — " + esc(next.title) : "") + "</p>";
+    }
+    html += '<div class="cooking-nav no-print">' +
       '<button class="btn cooking-nav-btn" id="btn-cooking-prev" type="button"' +
       (index === 0 ? " disabled" : "") + ">‹ Précédent</button>" +
       '<button class="btn primary cooking-nav-btn" id="btn-cooking-next" type="button"' +
       (index >= steps.length - 1 ? " disabled" : "") + ">Suivant ›</button></div>";
     if (index >= steps.length - 1)
       html += '<p class="subtitle cooking-end">Dernière étape. ' +
-        "Quand tu as fini, touche « Quitter » en haut pour revenir à la fiche.</p>";
+        "Quand tu as fini, termine la session ci-dessous ou touche " +
+        "« Quitter » pour revenir à la fiche sans la terminer.</p>";
+    /* T04 : chronologie complète, accès libre à chaque étape,
+       sans validation imposée des précédentes. */
+    html += '<div class="card cooking-timeline no-print">' +
+      '<button class="btn cooking-timeline-toggle" ' +
+      'id="btn-cooking-timeline" type="button" aria-expanded="false" ' +
+      'aria-controls="cooking-timeline-panel">Chronologie complète</button>' +
+      '<div class="cooking-timeline-panel hidden" ' +
+      'id="cooking-timeline-panel">';
+    steps.forEach(function (st, i) {
+      html += '<button class="cooking-timeline-step' +
+        (i === index ? " current" : "") +
+        (session.doneSteps[i] ? " done" : "") +
+        '" type="button" data-cooking-step="' + i + '"' +
+        (i === index ? ' aria-current="step"' : "") + '>' +
+        '<span class="cooking-timeline-when">' + esc(st.time) + "</span>" +
+        '<span class="cooking-timeline-title">' +
+        esc(st.title || st.text || "") + "</span>" +
+        '<span class="cooking-timeline-state">' +
+        (session.doneSteps[i] ? "✓" : "") + "</span></button>";
+    });
+    html += "</div></div>";
   } else {
     html += '<div class="card cooking-empty"><p style="margin:0">' +
       "Aucune chronologie pour cette recette : il n’y a pas d’étape à " +
       "suivre pas à pas. Tu peux revenir à la fiche avec « Quitter » " +
       "et cocher les ingrédients au fur et à mesure.</p></div>";
   }
+  /* T08 : fin et remise à zéro explicites, confirmées. */
+  html += '<div class="card cooking-session-end no-print">' +
+    '<button class="btn danger cooking-end-btn" ' +
+    'id="btn-cooking-end-session" type="button">' +
+    "Terminer la session</button>" +
+    '<p class="hint">Remet coches, étape et chronomètre à zéro. ' +
+    "Quitter le mode cuisine, naviguer ou fermer l’application " +
+    "conserve au contraire la session pour la reprendre.</p></div>";
   html += '<div class="card cooking-wake no-print">' +
     '<button class="btn cooking-wake-btn" id="btn-cooking-wake" type="button" ' +
     'aria-pressed="' + (wakeOn ? "true" : "false") +
     '">' + wakeLabel + "</button>";
-  if (cookingSession.wakeLockState === "unavailable")
+  if (session.wakeLockState === "unavailable")
     html += '<p class="hint">Maintien de l’écran indisponible sur cet ' +
       "appareil ou ce navigateur : le mode cuisine reste pleinement " +
       "utilisable, l’écran peut simplement s’éteindre tout seul.</p>";
-  else if (cookingSession.wakeLockState === "refused")
+  else if (session.wakeLockState === "refused")
     html += '<p class="hint">Le maintien de l’écran a été refusé par ' +
       "l’appareil : le mode cuisine reste pleinement utilisable, " +
       "tu peux réessayer le bouton.</p>";
@@ -1889,39 +3301,80 @@ function renderCookingMode(id) {
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
+  startCookingTimerDisplay();
   document.getElementById("btn-cooking-quit").addEventListener("click",
     function () { exitCookingMode(r.id); });
+  document.getElementById("btn-cooking-timer").addEventListener("click",
+    function () {
+      if (blockCookingActionIfStale(r.id)) return;
+      toggleCookingTimer();
+      renderCookingMode(r.id);
+    });
+  bindCookingSessionAlerts(function () { renderRecipe(r.id); },
+    function () { renderCookingMode(r.id); });
+  document.getElementById("btn-cooking-end-session")
+    .addEventListener("click", function () {
+      /* W110-02 : échec d’effacement, rester en mode cuisine avec
+         l’erreur affichée et la session toujours active ; annuler
+         ne change rien à l’écran. */
+      var noticeBefore = notice;
+      if (confirmEndCookingSession()) renderRecipe(r.id);
+      else if (notice !== noticeBefore) renderCookingMode(r.id);
+    });
   var doneBtn = document.getElementById("btn-cooking-done");
   if (doneBtn) doneBtn.addEventListener("click", function () {
-    if (cookingSession.doneSteps[index])
-      delete cookingSession.doneSteps[index];
-    else cookingSession.doneSteps[index] = true;
+    if (blockCookingActionIfStale(r.id)) return;
+    /* T05 : confirmation et annulation manuelles uniquement. */
+    if (session.doneSteps[index]) delete session.doneSteps[index];
+    else session.doneSteps[index] = true;
+    persistCookingSession();
     renderCookingMode(r.id);
   });
   var prevBtn = document.getElementById("btn-cooking-prev");
   if (prevBtn) prevBtn.addEventListener("click", function () {
-    if (cookingSession.stepIndex > 0) cookingSession.stepIndex -= 1;
+    if (blockCookingActionIfStale(r.id)) return;
+    if (session.stepIndex > 0) session.stepIndex -= 1;
+    persistCookingSession();
     renderCookingMode(r.id);
   });
   var nextBtn = document.getElementById("btn-cooking-next");
   if (nextBtn) nextBtn.addEventListener("click", function () {
-    if (cookingSession.stepIndex < steps.length - 1)
-      cookingSession.stepIndex += 1;
+    if (blockCookingActionIfStale(r.id)) return;
+    /* T04 : avancer sans confirmer l’étape courante est libre. */
+    if (session.stepIndex < steps.length - 1) session.stepIndex += 1;
+    persistCookingSession();
     renderCookingMode(r.id);
   });
+  var timelineToggle = document.getElementById("btn-cooking-timeline");
+  if (timelineToggle) timelineToggle.addEventListener("click", function () {
+    var panel = document.getElementById("cooking-timeline-panel");
+    var open = panel.classList.contains("hidden");
+    if (open) panel.classList.remove("hidden");
+    else panel.classList.add("hidden");
+    timelineToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  Array.prototype.forEach.call(
+    app.querySelectorAll("[data-cooking-step]"), function (el) {
+      el.addEventListener("click", function () {
+        if (blockCookingActionIfStale(r.id)) return;
+        session.stepIndex = Number(el.getAttribute("data-cooking-step"));
+        persistCookingSession();
+        renderCookingMode(r.id);
+      });
+    });
   document.getElementById("btn-cooking-wake").addEventListener("click",
     function () {
-      if (cookingSession.wakeLockWanted &&
-          (cookingSession.wakeLockState === "on" ||
-           cookingSession.wakeLockState === "pending")) {
+      if (session.wakeLockWanted &&
+          (session.wakeLockState === "on" ||
+           session.wakeLockState === "pending")) {
         /* W80-02 : désactivation possible même pendant une demande
            en cours ; le verrou éventuel sera libéré à l’octroi. */
-        cookingSession.wakeLockWanted = false;
+        session.wakeLockWanted = false;
         releaseCookingWakeLock();
         renderCookingMode(r.id);
         return;
       }
-      cookingSession.wakeLockWanted = true;
+      session.wakeLockWanted = true;
       var wakeRequest = requestCookingWakeLock();
       renderCookingMode(r.id);
       wakeRequest.then(function () {
@@ -1932,17 +3385,95 @@ function renderCookingMode(id) {
 }
 
 /* ---------- Réglages (W03, W07, W12) ---------- */
-function safetyBackupInfo() {
+/* V1.1.4 C02 : distinguer la sauvegarde de sécurité absente,
+   valide (validation complète du carnet, comme une restauration),
+   invalide, brute préservée et temporairement inaccessible.
+   Une copie invalide ou inaccessible n’est jamais présentée
+   comme valide, et une copie inaccessible n’est jamais écrasée :
+   restauration et réinitialisation sont interrompues tant que
+   son véritable état n’est pas constaté. */
+function safetyBackupState() {
   var got = storageGet(SAFETY_KEY);
-  if (!got.ok || got.value === null) return null;
-  try {
-    var parsed = JSON.parse(got.value);
-    if (parsed && parsed.data && Array.isArray(parsed.data.recipes))
-      return { savedAt: parsed.savedAt || "", count: parsed.data.recipes.length, data: parsed.data };
-    if (parsed && typeof parsed.raw === "string")
-      return { savedAt: parsed.savedAt || "", count: null, raw: parsed.raw };
-  } catch (e) { /* sauvegarde de sécurité illisible : signalée comme absente */ }
-  return null;
+  if (!got.ok)
+    return { status: "unreadable", error: got.error };
+  if (got.value === null) return { status: "absent" };
+  var parsed;
+  try { parsed = JSON.parse(got.value); }
+  catch (e) {
+    return { status: "invalid", rawValue: got.value,
+      error: "contenu illisible (JSON invalide)" };
+  }
+  if (parsed && typeof parsed.raw === "string")
+    return { status: "raw", savedAt: parsed.savedAt || "",
+      count: null, raw: parsed.raw, rawValue: got.value };
+  if (parsed && parsed.data && typeof parsed.data === "object") {
+    var check = validateData(parsed.data);
+    if (check.ok)
+      return { status: "valid", savedAt: parsed.savedAt || "",
+        count: parsed.data.recipes.length, data: parsed.data,
+        rawValue: got.value };
+    return { status: "invalid", savedAt: parsed.savedAt || "",
+      count: Array.isArray(parsed.data.recipes)
+        ? parsed.data.recipes.length : null,
+      rawValue: got.value, error: check.error };
+  }
+  return { status: "invalid", rawValue: got.value,
+    error: "contenu de sauvegarde inconnu" };
+}
+function safetyBackupInfo() {
+  var state = safetyBackupState();
+  return (state.status === "valid" || state.status === "raw")
+    ? state : null;
+}
+function safetyReplacementWarning(state, replacement) {
+  if (state.status === "valid")
+    return " La sauvegarde de sécurité valide actuelle (" +
+      state.count + " recette(s)) sera remplacée par " +
+      replacement + " : exporte-la avant si tu veux la conserver.";
+  if (state.status === "raw")
+    return " Les données brutes préservées dans la sauvegarde " +
+      "de sécurité seront remplacées par " + replacement + ".";
+  if (state.status === "invalid")
+    return " La copie présente dans l’emplacement de sécurité " +
+      "est invalide (" + state.error + ") : ce n’est pas une " +
+      "sauvegarde valide, et elle sera remplacée par " +
+      replacement + ".";
+  return "";
+}
+function safetyOrphanHtml() {
+  if (!safetyRollbackOrphanRaw) return "";
+  return '<p class="hint">La précédente sauvegarde de sécurité ' +
+    "n’a pas pu être remise en place dans son emplacement " +
+    "(double échec de stockage) : elle n’est pas annoncée " +
+    "préservée là. Son contenu exact reste exportable pendant " +
+    "cette session, avant fermeture de l’application.</p>" +
+    '<div class="toolbar"><button class="btn" ' +
+    'id="btn-safety-orphan-export" type="button">' +
+    "Exporter la précédente sauvegarde de sécurité</button></div>";
+}
+function bindSafetyOrphanExport() {
+  var btn = document.getElementById("btn-safety-orphan-export");
+  if (btn) btn.addEventListener("click", function () {
+    if (safetyRollbackOrphanRaw)
+      downloadText(safetyRollbackOrphanRaw,
+        "mes-recettes-air-fryer-sauvegarde-securite-precedente.json");
+  });
+}
+function exportSafetyState(state) {
+  if (state.status === "valid")
+    return exportJson(state.data,
+      "mes-recettes-air-fryer-sauvegarde-securite");
+  if (state.status === "raw") {
+    downloadText(state.raw,
+      "mes-recettes-air-fryer-donnees-brutes-preservees.json");
+    return true;
+  }
+  if (state.status === "invalid") {
+    downloadText(state.rawValue,
+      "mes-recettes-air-fryer-copie-securite-invalide.json");
+    return true;
+  }
+  return false;
 }
 function storageInfoText() {
   var got = storageGet(STORAGE_KEY);
@@ -1953,12 +3484,12 @@ function storageInfoText() {
 }
 function renderSettings() {
   if (blockWhileImportUncertain()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
   currentTab = "reglages";
   renderNav();
-  var safety = safetyBackupInfo();
+  var safety = safetyBackupState();
   var html = "<h1>Réglages</h1>" + noticeHtml() +
     "<h2>Sauvegarde</h2>" +
     '<div class="card"><p style="margin-top:0">Tes recettes sont enregistrées sur cet appareil. ' +
@@ -1969,18 +3500,35 @@ function renderSettings() {
     '<input type="file" id="file-import" accept=".json,application/json" class="hidden">' +
     "</div>" +
     '<div class="kv"><span>Carnet actuel</span><span class="v">' + esc(storageInfoText()) + "</span></div>";
-  if (safety) {
+  if (safety.status === "valid") {
     html += '<div class="kv"><span>Sauvegarde de sécurité</span><span class="v">' +
-      (safety.count === null ? "données brutes préservées" : safety.count + " recette(s)") +
+      safety.count + " recette(s)" +
       (safety.savedAt ? ", " + esc(safety.savedAt.slice(0, 10)) : "") + "</span></div>" +
       '<p class="hint">Créée automatiquement avant la dernière restauration. Elle permet de revenir au carnet précédent.</p>' +
       '<div class="toolbar">' +
       '<button class="btn" id="btn-safety-restore">Récupérer la sauvegarde de sécurité</button>' +
       '<button class="btn" id="btn-safety-export">Exporter la sauvegarde de sécurité</button>' +
       "</div>";
+  } else if (safety.status === "raw") {
+    html += '<div class="kv"><span>Sauvegarde de sécurité</span><span class="v">données brutes préservées</span></div>' +
+      '<p class="hint">Ces données brutes ne sont pas un carnet valide : exporte-les pour tenter une récupération, elles ne peuvent pas être restaurées telles quelles.</p>' +
+      '<div class="toolbar">' +
+      '<button class="btn" id="btn-safety-export">Exporter les données brutes préservées</button>' +
+      "</div>";
+  } else if (safety.status === "invalid") {
+    html += '<div class="kv"><span>Sauvegarde de sécurité</span><span class="v">copie invalide</span></div>' +
+      '<p class="hint">La copie présente dans l’emplacement de sécurité est invalide (' +
+      esc(safety.error) + ") : ce n’est pas une sauvegarde de sécurité valide, elle ne peut pas être récupérée. Son contenu brut reste exportable.</p>" +
+      '<div class="toolbar">' +
+      '<button class="btn" id="btn-safety-export">Exporter la copie invalide (données brutes)</button>' +
+      "</div>";
+  } else if (safety.status === "unreadable") {
+    html += '<div class="kv"><span>Sauvegarde de sécurité</span><span class="v">temporairement inaccessible</span></div>' +
+      '<p class="hint">Son véritable état n’est pas constaté : restauration et réinitialisation sont interrompues tant qu’elle ne peut pas être relue, pour ne pas écraser une éventuelle copie valide. Réessaie quand le stockage redevient accessible.</p>';
   } else {
     html += '<div class="kv"><span>Sauvegarde de sécurité</span><span class="v">aucune pour le moment</span></div>';
   }
+  html += safetyOrphanHtml();
   html += "</div>" +
     "<h2>Catégories</h2>" +
     '<div class="card">' +
@@ -2045,6 +3593,7 @@ function renderSettings() {
   }
   document.getElementById("btn-cat-add").addEventListener("click", function () {
     if (blockUntilOriginalNotebookReread()) return;
+    if (blockIfNotebookStale()) return;
     var name = document.getElementById("new-category").value.trim();
     if (!name) { window.alert("Le nom de la catégorie ne peut pas être vide."); return; }
     if (categoryNameTaken(name, null)) { window.alert("Cette catégorie existe déjà."); return; }
@@ -2055,6 +3604,7 @@ function renderSettings() {
   Array.prototype.forEach.call(app.querySelectorAll("[data-cat-rename]"), function (btn) {
     btn.addEventListener("click", function () {
       if (blockUntilOriginalNotebookReread()) return;
+      if (blockIfNotebookStale()) return;
       var cat = data.categories.filter(function (c) { return c.id === btn.getAttribute("data-cat-rename"); })[0];
       var name = window.prompt("Nouveau nom de la catégorie", cat.name);
       if (name === null) return;
@@ -2069,6 +3619,7 @@ function renderSettings() {
   Array.prototype.forEach.call(app.querySelectorAll("[data-cat-remove]"), function (btn) {
     btn.addEventListener("click", function () {
       if (blockUntilOriginalNotebookReread()) return;
+      if (blockIfNotebookStale()) return;
       var id = btn.getAttribute("data-cat-remove");
       var cat = data.categories.filter(function (c) { return c.id === id; })[0];
       if (!window.confirm("Retirer la catégorie « " + cat.name + " » ? Elle sera retirée des recettes associées, sans supprimer aucune recette ni leurs autres catégories."))
@@ -2080,6 +3631,7 @@ function renderSettings() {
   Array.prototype.forEach.call(app.querySelectorAll("[data-trash-restore]"), function (btn) {
     btn.addEventListener("click", function () {
       if (blockUntilOriginalNotebookReread()) return;
+      if (blockIfNotebookStale()) return;
       var id = btn.getAttribute("data-trash-restore");
       var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
       if (data.recipes.some(function (r) { return r.id === id; })) {
@@ -2095,6 +3647,7 @@ function renderSettings() {
   Array.prototype.forEach.call(app.querySelectorAll("[data-trash-delete]"), function (btn) {
     btn.addEventListener("click", function () {
       if (blockUntilOriginalNotebookReread()) return;
+      if (blockIfNotebookStale()) return;
       var id = btn.getAttribute("data-trash-delete");
       var entry = data.trash.filter(function (e) { return e.recipe.id === id; })[0];
       if (!window.confirm("Supprimer définitivement « " + entry.recipe.title + " » ? Cette action est irréversible."))
@@ -2107,25 +3660,38 @@ function renderSettings() {
   var emptyBtn = document.getElementById("btn-trash-empty");
   if (emptyBtn) emptyBtn.addEventListener("click", function () {
     if (blockUntilOriginalNotebookReread()) return;
+    if (blockIfNotebookStale()) return;
     if (!window.confirm("Vider la corbeille ? Toutes les recettes qu’elle contient seront supprimées définitivement."))
       return;
     data.trash = [];
     persistOrWarn("Corbeille vidée.");
     renderSettings();
   });
-  if (safety) {
-    document.getElementById("btn-safety-export").addEventListener("click", function () {
-      if (safety.data) exportJson(safety.data, "mes-recettes-air-fryer-sauvegarde-securite");
-      else downloadText(safety.raw, "mes-recettes-air-fryer-donnees-brutes-preservees.json");
+  var safetyExportBtn = document.getElementById("btn-safety-export");
+  if (safetyExportBtn)
+    safetyExportBtn.addEventListener("click", function () {
+      /* État relu au moment du geste, jamais périmé. */
+      exportSafetyState(safetyBackupState());
     });
-    document.getElementById("btn-safety-restore").addEventListener("click", function () {
-      if (safety.data) restoreData(safety.data, "la sauvegarde de sécurité");
+  var safetyRestoreBtn = document.getElementById("btn-safety-restore");
+  if (safetyRestoreBtn)
+    safetyRestoreBtn.addEventListener("click", function () {
+      var current = safetyBackupState();
+      if (current.status === "valid")
+        restoreData(current.data, "la sauvegarde de sécurité");
       else {
-        notice = { type: "err", text: "Ces données brutes préservées ne sont pas un carnet valide : exporte-les pour tenter une récupération, elles ne peuvent pas être restaurées telles quelles." };
+        notice = { type: "err", text: current.status === "unreadable"
+          ? "Récupération interrompue : la sauvegarde de sécurité " +
+            "est temporairement inaccessible, son véritable état " +
+            "n’est pas constaté. Rien n’a été modifié ; réessaie " +
+            "quand le stockage redevient accessible."
+          : "Cette copie n’est pas une sauvegarde de sécurité " +
+            "valide : elle ne peut pas être récupérée. Exporte son " +
+            "contenu brut si tu veux tenter une récupération." };
         renderSettings();
       }
     });
-  }
+  bindSafetyOrphanExport();
 }
 
 /* ---------- Export / restauration JSON (W03, W04) ---------- */
@@ -2146,7 +3712,22 @@ function exportJson(source, baseName) {
      carnet. L’export d’une véritable sauvegarde de sécurité passe
      une autre source, déjà préservée telle quelle : il reste
      disponible et inchangé, y compris depuis l’état provisoire. */
+  /* V1.1.4 M04 : pendant l’incertitude d’un import, l’export du
+     carnet courant omettrait la recette peut-être déjà écrite :
+     bloqué, prévisualisation conservée, aucun fichier produit.
+     L’export d’une véritable sauvegarde de sécurité (autre
+     source) reste disponible. */
+  if (source === data && importWriteUncertain()) {
+    blockWhileImportUncertain();
+    return false;
+  }
   if (source === data && blockUntilOriginalNotebookReread())
+    return false;
+  /* V1.1.3 C01/M04 : jamais d’export du carnet courant périmé ou
+     incertain présenté comme fiable ; relecture et adoption
+     d’abord, export non rejoué. La véritable sauvegarde de
+     sécurité (autre source) reste exportable telle quelle. */
+  if (source === data && blockIfNotebookStale())
     return false;
   var migrated = migrateData(clone(source));
   var payload = JSON.stringify(
@@ -2216,6 +3797,7 @@ function exportRecipeJson(id) {
   /* Résiduel W90-01 : jamais d’export d’une recette provisoire ;
      relecture et adoption du vrai carnet d’abord, sans rejeu. */
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   var text = JSON.stringify(recipeExportPayload(r), null, 2) + "\n";
@@ -2365,6 +3947,7 @@ function printRecipe(id) {
      exigence de relecture et d’adoption, sans rejeu automatique.
      L’impression elle-même n’est pas rouverte au-delà de ce point. */
   if (blockUntilOriginalNotebookReread()) return false;
+  if (blockIfNotebookStale()) return false;
   var r = findRecipe(id);
   if (!r) return false;
   if (isStandaloneApp()) return sharePrintableRecipe(r);
@@ -2384,6 +3967,9 @@ function restoreData(incomingRaw, sourceLabel) {
      de sécurité) depuis les données provisoires. Un carnet corrompu
      relu garde son parcours de récupération explicite. */
   if (blockUntilOriginalNotebookReread()) return false;
+  /* V1.1.3 C01/M04 : jamais de restauration depuis une vue
+     périmée ou un état incertain ; relecture et adoption d’abord. */
+  if (blockIfNotebookStale()) return false;
   /* W90-01 : migration non sécurisée, la restauration écraserait la
      sauvegarde de sécurité avant que saveData ne bloque ; exiger
      d’abord la migration sécurisée. */
@@ -2417,27 +4003,101 @@ function restoreData(incomingRaw, sourceLabel) {
       ? " Elle remplacera les données illisibles actuelles."
       : " Elle remplacera ton carnet actuel (" + currentCount + " recette(s)). " +
         "Une sauvegarde de sécurité du carnet actuel sera conservée et récupérable dans les Réglages.");
+  /* V1.1.4 C02 : copie temporairement inaccessible, état non
+     constaté : interrompre avant confirmation, ne jamais écraser
+     une éventuelle copie valide à l’aveugle. Sinon l’effet sur la
+     précédente copie, valide, brute ou invalide, est annoncé
+     avant confirmation, jamais écrasée en silence. */
+  var previousSafety = safetyBackupState();
+  if (previousSafety.status === "unreadable") {
+    notice = { type: "err", text: "Restauration interrompue : la " +
+      "sauvegarde de sécurité est temporairement inaccessible, " +
+      "son véritable état n’est pas constaté. Rien n’a été " +
+      "modifié ; réessaie quand le stockage redevient accessible." };
+    if (state.status === "corrupt") renderRecovery(); else renderSettings();
+    return false;
+  }
+  message += safetyReplacementWarning(previousSafety,
+    currentCount === null
+      ? "la préservation des données illisibles actuelles"
+      : "celle du carnet actuel");
+  /* V1.1.3 M01 : une saisie réelle en cours dans l’éditeur est
+     annoncée avant remplacement ; annuler la laisse intacte. */
+  if (draft && draftDirty)
+    message += " Une saisie en cours dans l’éditeur sera " +
+      "abandonnée si tu confirmes, pour ouvrir ensuite l’éditeur " +
+      "sur la fiche restaurée.";
   if (!window.confirm(message)) {
     notice = { type: "ok", text: "Restauration annulée, rien n’a changé." };
     if (state.status === "corrupt") renderRecovery(); else renderSettings();
     return false;
   }
-  /* W12-02 : préserver l’existant avant remplacement, y compris les données
-     brutes d’un carnet corrompu ; interrompre si la préservation échoue. */
+  /* V1.1.4 C01/C02 : une autre vue a pu écrire pendant la
+     confirmation, et la copie a pu devenir inaccessible ;
+     revérifier les deux avant de toucher à la copie. */
+  if (blockIfNotebookStale()) return false;
+  if (safetyBackupState().status === "unreadable") {
+    notice = { type: "err", text: "Restauration interrompue : la " +
+      "sauvegarde de sécurité est devenue temporairement " +
+      "inaccessible, son véritable état n’est pas constaté. " +
+      "Rien n’a été modifié ; réessaie quand le stockage " +
+      "redevient accessible." };
+    if (state.status === "corrupt") renderRecovery(); else renderSettings();
+    return false;
+  }
+  /* W12-02/C02 : préserver l’existant avant remplacement, y
+     compris les données brutes d’un carnet corrompu, sans
+     détruire la précédente copie utilisable si cela échoue. */
   var safetyPayload = state.status === "corrupt"
     ? { savedAt: new Date().toISOString(), raw: state.raw }
     : { savedAt: new Date().toISOString(), data: data };
-  var safety = storageSet(SAFETY_KEY, JSON.stringify(safetyPayload));
+  var safety = preserveSafetyBackup(safetyPayload);
   if (!safety.ok) {
     notice = { type: "err", text: "Restauration interrompue : la sauvegarde de sécurité des données actuelles a échoué (" +
-      safety.error.message + "). Rien n’a été modifié." };
+      safety.error.message + "). Ton carnet actuel est inchangé." +
+      (safety.previousPreserved
+        ? " La sauvegarde de sécurité précédente est préservée."
+        : " La sauvegarde de sécurité précédente n’a pas pu être remise en place : exporte-la depuis les Réglages avant de fermer l’application.") };
     if (state.status === "corrupt") renderRecovery(); else renderSettings();
     return false;
   }
   var res = saveData(incoming);
   if (!res.ok) {
-    notice = { type: "err", text: "Restauration échouée pendant l’enregistrement (" + res.error.message +
-      "). Les données précédentes restent récupérables via la sauvegarde de sécurité." };
+    if (res.phase === "verify") {
+      /* V1.1.3 M04 : écriture faite, relecture échouée, jamais
+         annoncée comme un échec certain. La copie de sécurité
+         du carnet précédent est conservée telle quelle, et
+         écritures/exports du carnet courant restent bloqués
+         jusqu’à relecture et adoption de l’état réel. */
+      draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
+      pendingImport = null;
+      unsavedChanges = true;
+      notice = { type: "err", text: "Restauration incertaine : " +
+        "l’écriture a eu lieu mais sa relecture a échoué (" +
+        res.error.message + "). Le carnet restauré est peut-être " +
+        "déjà en place ; je ne peux pas annoncer un échec. " +
+        "Écritures et exports du carnet courant sont bloqués " +
+        "jusqu’à une relecture constatant l’état réel ; la " +
+        "sauvegarde de sécurité du carnet précédent reste " +
+        "récupérable et exportable dans les Réglages." };
+    } else {
+      /* V1.1.3 C02 : remplacement prouvé non écrit, la
+         précédente copie utilisable est restaurée telle quelle
+         au lieu de rester écrasée par le carnet encore actif. */
+      var rolledBack = rollbackSafetyBackup(safety.previousRaw);
+      var safetyNote = safety.previousRaw === null
+        ? " La sauvegarde de sécurité du carnet actuel est conservée dans les Réglages."
+        : rolledBack
+        ? " La sauvegarde de sécurité précédente est préservée."
+        : " La sauvegarde de sécurité précédente n’a pas pu être remise en place : exporte-la depuis les Réglages avant de fermer l’application.";
+      notice = { type: "err", text: res.phase === "conflict"
+        ? "Restauration arrêtée : le carnet a changé dans une " +
+          "autre vue, rien n’a été écrasé." + safetyNote
+        : "Restauration échouée pendant l’enregistrement (" +
+          res.error.message + "). Ton carnet actuel est inchangé." +
+          safetyNote };
+    }
     /* W12-02 : rester sur l’écran de récupération si le carnet était corrompu,
        ne jamais afficher les Réglages avec des données indisponibles. */
     if (state.status === "corrupt") renderRecovery(); else renderSettings();
@@ -2446,6 +4106,12 @@ function restoreData(incomingRaw, sourceLabel) {
   data = incoming;
   state = { status: "ok", data: data, raw: null, error: null };
   notebookReadable = true;
+  /* V1.1.3 M01 : l’ancien brouillon ne doit jamais remplacer la
+     fiche restaurée ; l’éditeur repartira de la fiche réelle. */
+  draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
+  pendingImport = null;
+  collectCurrentSection = null;
   notice = { type: "ok", text: "Sauvegarde restaurée : " + incoming.recipes.length +
     " recette(s). Le carnet précédent reste récupérable dans les Réglages." };
   currentTab = "recettes";
@@ -2528,7 +4194,7 @@ function rereadStoredNotebook() {
   catch (e) { return { ok: false }; }
   if (!validateData(parsed).ok || parsed.version !== FORMAT_VERSION)
     return { ok: false };
-  return { ok: true, data: parsed };
+  return { ok: true, data: parsed, raw: got.value };
 }
 function importTextValue(v) {
   if (typeof v === "string") return v;
@@ -2845,6 +4511,7 @@ function cancelRecipeImport() {
       return false;
     }
     data = reread.data;
+    lastKnownNotebookRaw = reread.raw;
     state = { status: "ok", data: data, raw: null, error: null };
     notebookReadable = true;
     pendingImport = null;
@@ -2880,6 +4547,10 @@ function confirmRecipeImport() {
     }
     return false;
   }
+  /* V1.1.3 C01/M04 : confirmer depuis un carnet périmé ou
+     incertain est arrêté et relu, prévisualisation conservée. */
+  if (!pendingImport.writeUncertain && blockIfNotebookStale())
+    return false;
   var recipe;
   if (pendingImport.writeUncertain) {
     /* W60-02, réessai sécurisé : relire d’abord. Recette déjà présente =
@@ -2897,6 +4568,7 @@ function confirmRecipeImport() {
       return false;
     }
     data = reread.data;
+    lastKnownNotebookRaw = reread.raw;
     state = { status: "ok", data: data, raw: null, error: null };
     notebookReadable = true;
     if (data.recipes.some(function (r) { return r.id === recipe.id; })) {
@@ -2925,10 +4597,16 @@ function confirmRecipeImport() {
     return false;
   }
   /* Écriture vérifiée AVANT remplacement en mémoire. */
-  var saved = saveData(candidate);
+  var saved = saveData(candidate, { importWrite: true });
   if (!saved.ok && saved.phase !== "verify") {
     /* Véritable échec d’écriture : rien n’a été écrit. */
-    notice = { type: "err", text: "Import impossible : l’enregistrement a échoué (" +
+    notice = { type: "err", text: saved.phase === "conflict" ||
+        saved.phase === "unreadable"
+      ? "Import arrêté : le véritable état du carnet n’a pas pu " +
+        "être relu et vérifié, rien n’a été écrasé. Annule ou " +
+        "confirme à nouveau pour relire le carnet réel avant " +
+        "d’importer."
+      : "Import impossible : l’enregistrement a échoué (" +
       saved.error.message + "). Ton carnet actuel est inchangé ; tu peux réessayer ou annuler." };
     renderImportPreview();
     return false;
@@ -2941,6 +4619,7 @@ function confirmRecipeImport() {
     var constat = rereadStoredNotebook();
     if (constat.ok && constat.data.recipes.some(function (r) { return r.id === recipe.id; })) {
       data = constat.data;
+      lastKnownNotebookRaw = constat.raw;
       pendingImport = null;
       unsavedChanges = false;
       notice = { type: "ok", text: "Recette importée avec le statut « À tester » : " +
@@ -2950,6 +4629,7 @@ function confirmRecipeImport() {
     }
     if (constat.ok) {
       data = constat.data;
+      lastKnownNotebookRaw = constat.raw;
       pendingImport.writeUncertain = null;
       notice = { type: "err", text: "Import non enregistré : la relecture du carnet " +
         "confirme que la recette est absente, ton carnet actuel est inchangé. " +
@@ -2977,6 +4657,7 @@ function importRecipeJson(file) {
      prévisualisation incertaine ni partir de l’ancien carnet en mémoire. */
   if (blockWhileImportUncertain()) return;
   if (!ensureImportNotebookReadable()) return;
+  if (blockIfNotebookStale()) return;
   var reader = new FileReader();
   reader.onload = function () {
     var parsed;
@@ -3033,13 +4714,49 @@ function sectionSummary(key) {
   return list.length ? list.length + (list.length === 1 ? " ligne" : " lignes") : "Vide";
 }
 
+function draftObsoleteHtml() {
+  if (!draft) return "";
+  if (!draftObsolete) {
+    /* V1.1.4 C01/M04 : avertissement durable tant que le véritable
+       état du carnet n’est pas relu et vérifié (lecture refusée,
+       changement ailleurs, écriture incertaine). */
+    if (!notebookWriteUncertain && notebookFreshness() === "ok")
+      return "";
+    return '<div class="notice err" role="alert">' +
+      "<strong>Carnet non relu — enregistrement bloqué.</strong> " +
+      "Le véritable état du carnet n’a pas pu être relu et " +
+      "vérifié, ou il a changé dans une autre vue. Ta saisie " +
+      "est conservée ; rien ne sera écrit ni exporté à " +
+      "l’aveugle. Réessaie Enregistrer quand le stockage " +
+      "redevient accessible : le carnet réel sera relu et " +
+      "adopté avant tout geste.</div>";
+  }
+  var current = findRecipe(draft.id);
+  return '<div class="notice err" role="alert">' +
+    "<strong>Brouillon obsolète — enregistrement bloqué.</strong> " +
+    "Cette fiche a été modifiée ou restaurée depuis l’ouverture " +
+    "de ton brouillon. Ta saisie ci-dessous est conservée et " +
+    "reste consultable, mais elle ne peut plus être enregistrée, " +
+    "même en réappuyant sur Enregistrer : elle écraserait la " +
+    "fiche actualisée. Note ce que tu veux garder, puis choisis " +
+    "explicitement de repartir de la recette actualisée" +
+    (current ? "." : " ; cette recette n’est plus dans le " +
+      "carnet actuel, repartir abandonnera ce brouillon.") +
+    '<div class="toolbar">' +
+    '<button class="btn primary" id="btn-draft-restart" ' +
+    'type="button">Repartir de la recette actualisée</button>' +
+    "</div></div>";
+}
 function renderEditHub(id) {
   if (blockWhileImportUncertain()) return;
   /* W90-01 : pas d’édition depuis les données provisoires. */
   if (blockUntilOriginalNotebookReread()) return;
-  endCookingSession();
+  leaveCookingView();
   endShoppingSession();
   collectCurrentSection = null;
+  /* V1.1.4 C01 : un brouillon obsolète n’est jamais remplacé en
+     silence par l’ouverture d’un autre éditeur. */
+  if (draftObsolete && draft) id = draft.id;
   var existing = id ? findRecipe(id) : null;
   if (!draft || (existing && draft.id !== existing.id) || (!existing && !draftIsNew)) {
     draft = existing ? clone(existing) : {
@@ -3056,10 +4773,12 @@ function renderEditHub(id) {
     };
     draftIsNew = !existing;
     draftDirty = false;
+    draftObsolete = false;
   }
   renderNav();
   var html = '<button class="back" id="btn-cancel">‹ Annuler</button>' +
     "<h1>" + (draftIsNew ? "Nouvelle recette" : "Modifier la recette") + "</h1>" + noticeHtml() +
+    draftObsoleteHtml() +
     '<p class="subtitle">Choisis une rubrique : tes modifications des autres rubriques sont conservées.</p>';
   SECTIONS.forEach(function (s) {
     html += '<button class="section-row" data-section="' + s.key + '">' +
@@ -3076,10 +4795,34 @@ function renderEditHub(id) {
   Array.prototype.forEach.call(app.querySelectorAll("[data-section]"), function (el) {
     el.addEventListener("click", function () { renderEditSection(el.getAttribute("data-section")); });
   });
+  var restartBtn = document.getElementById("btn-draft-restart");
+  if (restartBtn) restartBtn.addEventListener("click", function () {
+    /* V1.1.4 C01 : décision explicite, aucune fusion automatique.
+       Le brouillon obsolète est abandonné, l’éditeur repart de la
+       fiche réelle relue ; recette absente, retour à l’accueil. */
+    if (!window.confirm("Repartir de la recette actualisée ? " +
+        "Le brouillon obsolète affiché sera abandonné sans être " +
+        "enregistré, et l’éditeur repartira de la fiche réelle."))
+      return;
+    var current = findRecipe(draft.id);
+    draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
+    if (current) {
+      notice = { type: "ok", text: "Brouillon obsolète abandonné : " +
+        "l’éditeur repart de la recette actualisée." };
+      renderEditHub(current.id);
+    } else {
+      notice = { type: "ok", text: "Brouillon obsolète abandonné : " +
+        "cette recette n’est plus dans le carnet actuel." };
+      renderHome();
+    }
+  });
   function cancel() {
-    if (draftDirty && !window.confirm("Abandonner les modifications en cours ?")) return;
+    if ((draftDirty || draftObsolete) &&
+        !window.confirm("Abandonner les modifications en cours ?")) return;
     var backId = draftIsNew ? null : draft.id;
     draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
     if (backId) renderRecipe(backId); else renderHome();
   }
   document.getElementById("btn-cancel").addEventListener("click", cancel);
@@ -3087,6 +4830,18 @@ function renderEditHub(id) {
   document.getElementById("btn-save").addEventListener("click", function () {
     var result = saveDraft();
     if (!result.ok && result.error === "carnet-non-relu") return;
+    if (!result.ok && result.error === "carnet-a-relire") {
+      /* V1.1.4 C01/M04 : carnet relu et adopté, saisie conservée ;
+         rouvrir l’éditeur sur elle, avec l’avertissement durable
+         si le brouillon est devenu obsolète. */
+      if (draft) renderEditHub(draft.id);
+      return;
+    }
+    if (!result.ok && result.error === "brouillon-obsolete") {
+      /* Deuxième, troisième appui : même blocage visible. */
+      renderEditHub(draft.id);
+      return;
+    }
     if (!result.ok && result.error === "titre-manquant") {
       window.alert("Le titre de la recette est obligatoire (rubrique Informations générales).");
       renderEditSection("infos");
@@ -3125,6 +4880,7 @@ function renderEditHub(id) {
     }
     var savedId = result.id;
     draft = null; draftIsNew = false; draftDirty = false;
+    draftObsolete = false;
     if (result.ok) renderRecipe(savedId);
     else { currentTab = "reglages"; renderSettings(); }
   });
@@ -3140,10 +4896,14 @@ var COOKING_MODES = ["AIR FRY", "ROAST", "MAX CRISP", "BAKE", "REHEAT", "DEHYDRA
 function sectionShell(title, bodyHtml) {
   renderNav();
   app.innerHTML = '<button class="back" id="btn-hub">‹ Rubriques</button>' +
-    "<h1>" + esc(title) + "</h1>" + bodyHtml +
+    "<h1>" + esc(title) + "</h1>" + draftObsoleteHtml() + bodyHtml +
     '<div class="toolbar"><button class="btn primary" id="btn-done">Valider la rubrique</button></div>' +
     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   window.scrollTo(0, 0);
+  var restartBtn = document.getElementById("btn-draft-restart");
+  if (restartBtn) restartBtn.addEventListener("click", function () {
+    renderEditHub(draft.id);
+  });
 }
 
 function renderEditSection(key) {
@@ -3284,14 +5044,15 @@ function tileEditorHtml(t) {
     '<button class="small-btn danger f-tile-remove" type="button">Retirer cette tuile</button></div>' +
     "</div>";
 }
-function collectTiles() {
+function collectTiles(keepEmptyLines) {
   var tiles = [];
   Array.prototype.forEach.call(app.querySelectorAll(".edit-tile"), function (el) {
     var lines = [];
     Array.prototype.forEach.call(el.querySelectorAll(".line-row"), function (row) {
       var label = row.querySelector(".f-line-label").value.trim();
       var value = row.querySelector(".f-line-value").value.trim();
-      if (label || value) lines.push({ label: label, value: value });
+      if (label || value || keepEmptyLines)
+        lines.push({ label: label, value: value });
     });
     var modeSelect = el.querySelector(".f-tile-mode-select").value;
     tiles.push({
@@ -3337,8 +5098,13 @@ function renderEditTiles(section) {
     });
     Array.prototype.forEach.call(el.querySelectorAll(".f-line-remove"), function (btn, lineIdx) {
       btn.addEventListener("click", function () {
-        var tiles = collectTiles();
+        /* V1.1.3 M03 : retirer la ligne visée, numéro affiché,
+           avant de filtrer les lignes vides — vider une ligne
+           puis la retirer ne supprime plus la suivante. */
+        var tiles = collectTiles(true);
         tiles[tileIdx].lines.splice(lineIdx, 1);
+        tiles[tileIdx].lines = tiles[tileIdx].lines.filter(
+          function (l) { return l.label || l.value; });
         redraw(tiles);
       });
     });
