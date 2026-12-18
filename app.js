@@ -1,6 +1,9 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V0.9.2 PWA (candidate lot 6 : A09 notation
-   personnelle 1 à 5 étoiles, G01 liste de courses par recette)
+/* MES RECETTES AIR FRYER — V1.0.0 PWA (version définitive, consolidation
+   pure de la V0.9.2 publiée et validée : aucune nouvelle fonctionnalité,
+   format de données 6 inchangé, aucune migration supplémentaire.
+   Lot 6 : A09 notation personnelle 1 à 5 étoiles, G01 liste de courses
+   par recette)
    Notation facultative, jamais automatique, indépendante du statut ;
    liste de courses en session seulement (jamais enregistrée, recette
    originale intacte), copie des seuls achats restants. Lot 5 mode
@@ -43,7 +46,7 @@ var STORAGE_KEY = "mes-recettes-air-fryer-v1";
 var SAFETY_KEY = "mes-recettes-air-fryer-sauvegarde-securite";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V0.9.2 PWA";
+var APP_VERSION = "V1.0.0 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 

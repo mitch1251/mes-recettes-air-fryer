@@ -1,0 +1,145 @@
+# MES RECETTES AIR FRYER — Guide utilisateur (V1.0.0)
+
+Ton carnet personnel de recettes, sur ton iPhone. Tout reste sur ton
+appareil : aucun compte, aucun serveur. L'application fonctionne aussi
+sans connexion, après son premier chargement.
+
+## Ouvrir l'application
+
+Touche l'icône **Recettes Air Fryer** sur ton écran d'accueil. C'est
+toujours par cette icône qu'il faut ouvrir ton carnet : dans Safari, le
+même adresse affiche un carnet séparé, qui peut sembler vide alors que
+tes recettes sont bien là (voir « Une recette semble manquante »).
+
+En bas de l'écran, deux onglets : **Recettes** et **Réglages**.
+
+## Créer ou modifier une recette
+
+1. Onglet **Recettes** → **« + Nouvelle recette »**.
+2. Remplis les rubriques une par une : informations générales,
+   ingrédients, préparation, tuiles de cuisson (tiroir 1, tiroir 2,
+   poêle), chronologie, vigilance. Tout est facultatif sauf le titre.
+3. Dans chaque rubrique, touche **« Valider la rubrique »** pour revenir
+   à la liste des rubriques. Si une température ou une durée purement
+   numérique est manifestement impossible (par exemple 500 °C), la
+   rubrique te le signale et garde ta saisie : corrige, puis revalide.
+   Les durées libres (« environ 25 min », « 3 à 5 min ») sont toujours
+   acceptées telles quelles.
+4. Touche **« Enregistrer la recette »**. Elle apparaît dans la liste.
+
+Pour modifier : ouvre la recette, touche **« Modifier la recette »** en
+bas de la fiche (le bouton **« Actions ↓ »** en haut de la fiche t'y
+amène directement). Même parcours, puis **« Enregistrer la recette »**.
+
+Sur la fiche, tu peux aussi **dupliquer** une recette, la **placer dans
+la corbeille** (elle y reste récupérable), ou la marquer **favorite**
+avec le cœur.
+
+## Catégories, favoris, recherche
+
+- Une recette peut porter plusieurs catégories, choisies dans la
+  rubrique informations générales. Les catégories se créent, se
+  renomment et se suppriment dans **Réglages → Catégories** ; supprimer
+  une catégorie ne supprime aucune recette.
+- Le cœur sur une fiche marque la recette comme favorite.
+- En haut de la liste, la recherche et les filtres (catégorie, statut,
+  favoris) retrouvent une recette en quelques touches. Si la liste
+  semble vide, vérifie d'abord qu'aucun filtre n'est actif.
+
+La corbeille est dans **Réglages → Corbeille** : chaque recette s'y
+restaure ou se supprime définitivement, après confirmation.
+
+## Ta note (1 à 5 étoiles)
+
+Sur chaque fiche, la carte **« Ta note »** : touche une étoile pour
+noter, touche une autre étoile pour changer, réappuie sur l'étoile
+courante pour retirer la note. La note s'affiche aussi sur la carte de
+la recette dans la liste. Elle est facultative, jamais attribuée
+automatiquement, et indépendante du statut À tester / Testée / Validée.
+
+## Mode cuisine
+
+Sur une fiche, touche **« Mode cuisine »** en haut :
+
+- une seule grande étape à la fois, avec la progression
+  (« Étape 2 sur 7 ») ;
+- **« ‹ Précédent »** et **« Suivant › »** pour avancer ;
+- **« Marquer comme terminée »** pour cocher l'étape, décochable ;
+- les ingrédients se cochent aussi, sur la fiche, devant chaque ligne,
+  groupes compris ;
+- l'option **maintien de l'écran allumé** garde l'écran éveillé pendant
+  le mode cuisine seulement ; elle se libère dès que tu quittes le mode.
+
+Les coches vivent le temps de la session : quitter la fiche les remet
+à zéro. Elles ne modifient jamais la recette. **« ‹ Quitter »** te
+ramène à la fiche à tout moment.
+
+## Liste de courses
+
+Sur une fiche, touche **« Liste de courses »** : la liste reprend les
+ingrédients de cette recette, quantités et groupes tels quels, avec de
+grandes cases à cocher. **« Copier les achats restants »** copie les
+articles non cochés, prêts à coller où tu veux (Notes, Messages…). Si
+la copie automatique est indisponible, la liste s'affiche sélectionnée
+pour copie manuelle. Cocher ne modifie jamais la recette.
+
+## Importer et exporter une recette
+
+- **Importer** : onglet Recettes → **« Importer une recette »** → choisis
+  un fichier `.json` dans Fichiers ou iCloud → vérifie la
+  prévisualisation → **« Confirmer l'import »**. La recette s'ouvre avec
+  le statut « À tester ». Les catégories sont reconnues par leur
+  intitulé exact ; une catégorie inconnue est signalée et ignorée,
+  jamais créée sans toi. Un doublon possible est signalé, sans jamais
+  écraser une recette existante.
+- **Exporter** : sur une fiche, **« Exporter la recette »** envoie le
+  fichier JSON de cette seule recette vers Fichiers, iCloud ou un
+  partage. Réimporté, il donne une recette distincte, statut « À
+  tester ».
+
+Le format officiel est décrit dans `MODELE-RECETTE-JSON.md`, avec deux
+modèles prêts à l'emploi : tu peux demander à ChatGPT de générer une
+recette compatible, puis l'importer directement.
+
+**« Imprimer / PDF »**, en bas de fiche : depuis l'application
+installée, ce bouton partage une fiche imprimable propre (sans boutons)
+que tu peux imprimer ou enregistrer dans Fichiers, puis en PDF depuis
+Fichiers. Dans Safari, il ouvre l'aperçu d'impression habituel.
+
+## Sauvegarde et restauration du carnet entier
+
+À faire de temps en temps, et toujours avant une mise à jour importante :
+
+1. **Réglages → « Exporter la sauvegarde JSON »**.
+2. Enregistre le fichier dans Fichiers ou iCloud, avec un nom daté.
+
+Pour restaurer : **Réglages → « Restaurer une sauvegarde JSON »** →
+choisis le fichier → confirme. La restauration remplace tout le carnet
+par le contenu du fichier ; juste avant, l'application préserve ton
+carnet actuel dans sa sauvegarde de sécurité interne. Les anciennes
+sauvegardes restent acceptées.
+
+Ne confonds pas les deux : **importer une recette** ajoute une recette
+au carnet ; **restaurer une sauvegarde** remplace le carnet entier.
+Chaque fonction refuse le fichier de l'autre et t'oriente vers la bonne.
+
+## Une recette semble manquante
+
+**Ne restaure rien tout de suite.** Dans l'ordre :
+
+1. Ouvre l'application depuis l'**icône de l'écran d'accueil**, pas
+   depuis Safari : Safari et l'application installée ont des carnets
+   séparés, et celui de Safari peut ne contenir que la recette initiale.
+2. Vérifie la recherche et les filtres en haut de la liste.
+3. Regarde dans **Réglages → Corbeille**.
+4. Seulement ensuite, si la recette est vraiment absente, restaure ta
+   dernière sauvegarde JSON exportée.
+
+## Hors connexion et données
+
+Après le premier chargement, tout fonctionne sans connexion : consulter,
+créer, modifier, cuisiner, importer et exporter depuis Fichiers. Tes
+recettes vivent uniquement dans le stockage local de l'application sur
+ton iPhone : la sauvegarde JSON exportée dans iCloud est ta protection
+en cas de perte ou de changement d'appareil. Pense à l'exporter
+régulièrement.

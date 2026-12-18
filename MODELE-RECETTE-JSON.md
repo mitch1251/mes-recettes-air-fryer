@@ -1,6 +1,6 @@
 # Modèle JSON officiel — Import d’une recette individuelle
 
-MES RECETTES AIR FRYER, à partir de la V0.6.0 (champ `rating` ajouté en V0.9.0, compatible avec les anciens fichiers sans note). Ce document suffit pour
+MES RECETTES AIR FRYER, version définitive V1.0.0 (format en vigueur depuis la V0.6.0 ; champ `rating` ajouté en V0.9.0, compatible avec les anciens fichiers sans note ; inchangé dans la V1.0.0). Ce document suffit pour
 générer directement une recette importable, par exemple avec ChatGPT,
 sans intervention de MUSE.
 
