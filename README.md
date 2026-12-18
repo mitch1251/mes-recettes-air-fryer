@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V1.0.1 PWA
+# MES RECETTES AIR FRYER — V1.1.0 PWA
 
 Mon carnet personnel de recettes.
 
@@ -10,25 +10,32 @@ Aucun serveur de données, aucun compte utilisateur : les recettes vivent
 dans le stockage local de l’appareil, et l’application fonctionne hors
 connexion après le premier chargement.
 
-**V1.0.1 — P14, optimisation ergonomique de l’accueil**, depuis la
-V1.0.0 publiée et officiellement validée par Michel. Écran d’accueil
-uniquement : titre « Mes recettes Air Fryer » plus compact, sous-titre
-supprimé, boutons « + Nouvelle » et « Importer » côte à côte, champ de
-recherche légèrement moins haut, « Toutes », « Favoris » et « Filtres »
-sur une ligne, filtres par catégorie et statut dans un panneau
-dépliable fermé par défaut, pastille signalant les filtres actifs même
-panneau fermé, zones tactiles d’au moins 44 px, grandes cartes et
-identité pastel conservées. Aucune modification des fiches de cuisine,
-aucune nouvelle fonctionnalité métier, format de données 6 inchangé,
-aucune migration ni dépendance, hors connexion et mécanismes de
-sécurité préservés. Candidate sur la branche distincte `v1.0.1`, créée
-depuis `main` ; rien n’est publié avant la contre-recette indépendante
-et l’autorisation explicite de Michel.
+**V1.1.0 — gestion du temps et progression en mode cuisine**, depuis
+la V1.0.1 publiée et officiellement validée par Michel (accueil P14
+conservé). T01 chronomètre général à déclenchement manuel, T02
+utilisation complète sans chronomètre, T03 distinction claire entre
+temps écoulé et moment prévu de l’action, T04 navigation libre entre
+les étapes (Précédent/Suivant et chronologie complète), T05
+confirmation manuelle décochable, T06 étape suivante discrète, T07
+session unique conservée temporairement sous une clé de stockage
+distincte et reprise après interruption, navigation ou fermeture,
+T08 fin et remise à zéro explicites confirmées. Le chronomètre est
+une aide, jamais une contrainte : aucune étape validée
+automatiquement, aucun blocage, aucune modification automatique des
+durées, températures ou modes, aucun recalcul de chronologie, aucun
+effacement silencieux d’une session active. Format de données 6
+inchangé, aucune migration ni dépendance, session jamais incluse
+dans les sauvegardes ou exports JSON, maintien facultatif de
+l’écran allumé préservé sans évolution et libéré à la sortie du mode
+cuisine, fonctions au parking non réintroduites. Candidate sur la
+branche distincte `v1.1.0`, créée depuis `main` ; rien n’est publié
+avant la contre-recette indépendante et l’autorisation explicite de
+Michel.
 
-Documents livrés avec la V1.0.1 :
+Documents livrés avec la V1.1.0 :
 
 - `GUIDE-UTILISATEUR.md` — guide simple d’utilisation sur iPhone ;
-- `BILAN-V1.0.1.md` — bilan P14 et preuves de tests ;
+- `BILAN-V1.1.0.md` — bilan T01–T08 et preuves de tests ;
 - `MODELE-RECETTE-JSON.md` — documentation du format JSON officiel ;
 - `modele-recette-complete.json` et `modele-recette-minimale.json` —
   modèles importables tels quels.
@@ -93,7 +100,7 @@ Le carnet est au **format 6** (champ `rating` : vide, ou entier de 1 à 5)
 depuis la V0.9.0, par le mécanisme de migration sécurisée existant :
 préservation préalable du carnet original, validation des données
 migrées, blocage des écritures en cas d’échec, aucune note inventée. La
-V1.0.1 ne migre rien de plus. Les anciennes sauvegardes aux formats 1 à 5
+V1.1.0 ne migre rien de plus. Les anciennes sauvegardes aux formats 1 à 5
 restent acceptées en restauration et migrées de la même façon. L’import
 individuel JSON accepte le champ facultatif `rating` ; les anciens
 fichiers sans note restent importables, statut « À tester » forcé.
@@ -104,6 +111,9 @@ fichiers sans note restent importables, statut « À tester » forcé.
   remplace tout le carnet, après préservation du carnet actuel dans la
   sauvegarde de sécurité interne. À distinguer de l’import individuel,
   qui ajoute une seule recette.
+- **Retour arrière vers la V1.0.1** : sans perte des recettes, même
+  format 6 ; une session de cuisine en cours est simplement abandonnée
+  (la V1.0.1 ignore sa clé temporaire, qui ne contient aucune recette).
 - **Retour arrière vers la V0.9.2** : sans perte, même format 6.
 - **Retour arrière vers la V0.8.1** : elle ne sait pas lire le format 6
   et affichera l’écran de récupération sans écraser les données. Pour
@@ -113,14 +123,16 @@ fichiers sans note restent importables, statut « À tester » forcé.
 
 ## Fonctionnalités conservées au parking
 
-Non réintroduites dans la V1.0.1, par décision de Michel :
+Non réintroduites dans la V1.1.0, par décision de Michel :
 
 - **Impression et PDF natifs dans la PWA installée** : réserve W70-01
   acceptée — l’impression native peut rester sans effet en mode installé
   selon la version d’iOS ; la solution retenue reste le partage d’une
   fiche imprimable autonome depuis « Imprimer / PDF », à imprimer ou
   enregistrer en PDF depuis Fichiers. Aucun moteur PDF embarqué.
-- **Chronomètre et alertes sonores** en mode cuisine : écartés au lot 5.
+- **Alertes sonores et minuteries multiples** en mode cuisine : non
+  retenues ; seul le chronomètre général manuel T01 de la V1.1.0 existe,
+  sans aucune notification sonore.
 - **Gestion des stocks, catalogue de produits, regroupement de
   plusieurs recettes, recalcul des quantités ou des prix** : écartés au
   lot 6.
