@@ -73,7 +73,7 @@ l’iPhone de Michel, aucune validation iPhone n’est prétendue.
 
 ## Tests et preuves
 
-**339/339 tests réussis** : les 326 tests de la V1.0.0 réexécutés
+**341/341 tests réussis** : les 326 tests de la V1.0.0 réexécutés
 (assertions de version/cache et de balisage d’accueil adaptées V1.0.1
 uniquement, aucune assertion de sécurité ou fonctionnelle affaiblie,
 garde anti-doublon verte) + 13 contrôles ciblés P14 sur interface
@@ -84,12 +84,38 @@ panneau fermé par défaut, ouverture/fermeture, filtres
 catégorie/statut depuis le panneau et leur combinaison, pastille de
 filtres actifs panneau fermé, réinitialisation visible, cibles
 tactiles ≥ 44 px, trois largeurs sans débordement selon la méthode
-déclarée, cartes conservées, fiche inchangée en non-régression.
+déclarée, cartes conservées, fiche inchangée en non-régression
++ 2 contrôles W101-01 (avant/après, voir ci-dessous).
 
 Suite réexécutée depuis une extraction propre du ZIP livré : sortie
 complète dans `preuves/tests-v1.0.1.txt`, historique des preuves
 conservé dans `preuves/`. Simulation fidèle (interface rendue, clics
 réels dispatchés, stockage, partage et presse-papiers simulés).
+
+## Correctif W101-01 — padding du champ de recherche de l’accueil
+
+Constat confirmé par reproduction en cascade simulée sur les styles
+réels de `index.html` (spécificité puis ordre des règles) : la règle
+générale `input[type=text]` (spécificité 0,1,1, plus loin dans la
+feuille, `padding:13px 14px`) neutralisait le padding réduit de
+`.home-search` (0,1,0, `padding:9px 14px`) ; le padding
+effectivement appliqué au champ de recherche de l’accueil était donc
+13 px, et la réduction de hauteur P14 n’avait pas l’effet prévu
+(la hauteur minimale de 44 px, sans règle concurrente, s’appliquait).
+
+Correction, ce point uniquement : sélecteur qualifié
+`input[type=text].home-search` (spécificité 0,2,1), limité au champ
+de recherche de l’accueil. Démontré après par la même cascade :
+padding réduit 9 px effectivement appliqué sur l’accueil, hauteur
+minimale 44 px conservée, autres champs `input[type=text]` sans la
+classe inchangés à 13 px, largeurs 375/390/430 toujours sans
+débordement selon la méthode simulée déclarée. Aucune autre
+modification : version affichée V1.0.1 et cache
+`mes-recettes-air-fryer-v1.0.1` inchangés (la V1.0.1 n’étant pas
+publiée, la correction partira avec sa première installation, aucun
+changement de cache n’est nécessaire). Preuve avant conservée dans
+`tests/reference/index-v1.0.1-avant-w101-01.html`, candidate
+actualisée sur la même branche `v1.0.1`.
 
 ## Retour arrière
 
