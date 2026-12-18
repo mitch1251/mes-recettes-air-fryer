@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — Guide utilisateur (V1.0.0)
+# MES RECETTES AIR FRYER — Guide utilisateur (V1.0.1)
 
 Ton carnet personnel de recettes, sur ton iPhone. Tout reste sur ton
 appareil : aucun compte, aucun serveur. L'application fonctionne aussi
@@ -15,7 +15,7 @@ En bas de l'écran, deux onglets : **Recettes** et **Réglages**.
 
 ## Créer ou modifier une recette
 
-1. Onglet **Recettes** → **« + Nouvelle recette »**.
+1. Onglet **Recettes** → **« + Nouvelle »** (en haut, à côté de **« Importer »**).
 2. Remplis les rubriques une par une : informations générales,
    ingrédients, préparation, tuiles de cuisson (tiroir 1, tiroir 2,
    poêle), chronologie, vigilance. Tout est facultatif sauf le titre.
@@ -42,9 +42,14 @@ avec le cœur.
   renomment et se suppriment dans **Réglages → Catégories** ; supprimer
   une catégorie ne supprime aucune recette.
 - Le cœur sur une fiche marque la recette comme favorite.
-- En haut de la liste, la recherche et les filtres (catégorie, statut,
-  favoris) retrouvent une recette en quelques touches. Si la liste
-  semble vide, vérifie d'abord qu'aucun filtre n'est actif.
+- En haut de la liste, la recherche retrouve une recette en quelques
+  touches. **« Toutes »** et **« Favoris »** sont sur la même ligne que
+  **« Filtres »** : touche **« Filtres »** pour déplier les filtres par
+  catégorie et statut, retouche-le pour les replier. Une pastille sur
+  **« Filtres »** indique combien de filtres catégorie/statut sont
+  actifs, même panneau fermé. **« Réinitialiser les filtres »** efface
+  recherche et filtres. Si la liste semble vide, vérifie d'abord
+  qu'aucun filtre n'est actif.
 
 La corbeille est dans **Réglages → Corbeille** : chaque recette s'y
 restaure ou se supprime définitivement, après confirmation.
@@ -85,7 +90,7 @@ pour copie manuelle. Cocher ne modifie jamais la recette.
 
 ## Importer et exporter une recette
 
-- **Importer** : onglet Recettes → **« Importer une recette »** → choisis
+- **Importer** : onglet Recettes → **« Importer »** → choisis
   un fichier `.json` dans Fichiers ou iCloud → vérifie la
   prévisualisation → **« Confirmer l'import »**. La recette s'ouvre avec
   le statut « À tester ». Les catégories sont reconnues par leur

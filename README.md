@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V1.0.0 PWA (version définitive)
+# MES RECETTES AIR FRYER — V1.0.1 PWA
 
 Mon carnet personnel de recettes.
 
@@ -10,21 +10,25 @@ Aucun serveur de données, aucun compte utilisateur : les recettes vivent
 dans le stockage local de l’appareil, et l’application fonctionne hors
 connexion après le premier chargement.
 
-**V1.0.0 — consolidation pure** de la V0.9.2 publiée et officiellement
-validée par Michel (lot 6 clos, tous les essais iPhone réussis). Aucune
-nouvelle fonctionnalité : fonctionnalités et ergonomie validées conservées
-intégralement, format de données 6 sans migration supplémentaire,
-compatibilité des imports, exports et sauvegardes JSON maintenue,
-mécanismes de sécurité et hors connexion préservés, numéros de version et
-service worker actualisés (cache `mes-recettes-air-fryer-v1.0.0`), aucune
-dépendance ajoutée. Candidate sur la branche distincte `v1.0.0`, créée
-depuis `main` ; rien n’est publié avant la contre-recette indépendante et
-l’autorisation explicite de Michel.
+**V1.0.1 — P14, optimisation ergonomique de l’accueil**, depuis la
+V1.0.0 publiée et officiellement validée par Michel. Écran d’accueil
+uniquement : titre « Mes recettes Air Fryer » plus compact, sous-titre
+supprimé, boutons « + Nouvelle » et « Importer » côte à côte, champ de
+recherche légèrement moins haut, « Toutes », « Favoris » et « Filtres »
+sur une ligne, filtres par catégorie et statut dans un panneau
+dépliable fermé par défaut, pastille signalant les filtres actifs même
+panneau fermé, zones tactiles d’au moins 44 px, grandes cartes et
+identité pastel conservées. Aucune modification des fiches de cuisine,
+aucune nouvelle fonctionnalité métier, format de données 6 inchangé,
+aucune migration ni dépendance, hors connexion et mécanismes de
+sécurité préservés. Candidate sur la branche distincte `v1.0.1`, créée
+depuis `main` ; rien n’est publié avant la contre-recette indépendante
+et l’autorisation explicite de Michel.
 
-Documents livrés avec la V1.0.0 :
+Documents livrés avec la V1.0.1 :
 
 - `GUIDE-UTILISATEUR.md` — guide simple d’utilisation sur iPhone ;
-- `BILAN-V1.0.0.md` — bilan technique final et preuves de tests ;
+- `BILAN-V1.0.1.md` — bilan P14 et preuves de tests ;
 - `MODELE-RECETTE-JSON.md` — documentation du format JSON officiel ;
 - `modele-recette-complete.json` et `modele-recette-minimale.json` —
   modèles importables tels quels.
@@ -49,7 +53,7 @@ Documents livrés avec la V1.0.0 :
   par tuile, contrôles élémentaires C10 sur les champs structurés
   (températures et durées purement numériques), durées libres toujours
   préservées.
-- **Lot 4A — import individuel JSON** : bouton « Importer une recette »,
+- **Lot 4A — import individuel JSON** : bouton « Importer »,
   prévisualisation, statut « À tester » forcé, catégories associées par
   intitulé exact sans création automatique, identifiants externes
   ignorés et signalés, doublons signalés sans écrasement, strictement
@@ -89,7 +93,7 @@ Le carnet est au **format 6** (champ `rating` : vide, ou entier de 1 à 5)
 depuis la V0.9.0, par le mécanisme de migration sécurisée existant :
 préservation préalable du carnet original, validation des données
 migrées, blocage des écritures en cas d’échec, aucune note inventée. La
-V1.0.0 ne migre rien de plus. Les anciennes sauvegardes aux formats 1 à 5
+V1.0.1 ne migre rien de plus. Les anciennes sauvegardes aux formats 1 à 5
 restent acceptées en restauration et migrées de la même façon. L’import
 individuel JSON accepte le champ facultatif `rating` ; les anciens
 fichiers sans note restent importables, statut « À tester » forcé.
@@ -109,7 +113,7 @@ fichiers sans note restent importables, statut « À tester » forcé.
 
 ## Fonctionnalités conservées au parking
 
-Non réintroduites dans la V1.0.0, par décision de Michel :
+Non réintroduites dans la V1.0.1, par décision de Michel :
 
 - **Impression et PDF natifs dans la PWA installée** : réserve W70-01
   acceptée — l’impression native peut rester sans effet en mode installé
