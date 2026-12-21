@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V1.1.9 PWA
+# MES RECETTES AIR FRYER — V1.1.10 PWA
 
 Mon carnet personnel de recettes.
 
@@ -10,7 +10,12 @@ Aucun serveur de données, aucun compte utilisateur : les recettes vivent
 dans le stockage local de l’appareil, et l’application fonctionne hors
 connexion après le premier chargement.
 
-**V1.1.9 — candidate corrective non publiée, base exclusive V1.1.8.**
+**V1.1.10 — candidate ergonomique non publiée, base exclusive V1.1.9 publiée.**
+P16 : confirmer une action avance d’une seule étape, sauf à la dernière.
+Annuler une confirmation reste sur l’étape ; Suivant conserve la navigation libre.
+La coche et la position sont enregistrées ensemble dans la session existante.
+
+Acquis V1.1.9 :
 Trois corrections retenues après WORK V1.1.8 : le bandeau de refus
 intercepte les appuis et se ferme explicitement ; une copie directement
 restaurable est prioritaire dans l'historique lorsque le carnet remplacé
@@ -21,18 +26,19 @@ sans attente ni repli ; une écriture refusée n’est jamais rejouée.
 C02 : le carnet et jusqu’à deux sauvegardes distinctes sont enregistrés
 ensemble dans une enveloppe interne atomique, avec relecture de vérification.
 Le format public JSON 6 reste identique ; pas de serveur ni de dépendance.
-L’ancienne V1.0.1 demeure la production selon le dernier état communiqué.
+La V1.1.9 demeure la production.
 
 **Important :** cette candidate n’est pas habilitée pour un carnet réel.
 WORK doit exécuter la contre-recette sur navigateur réel, puis Michel
 valider une PWA de test isolée sur iPhone avant toute publication.
-Les clés historiques ne sont ni modifiées ni supprimées ; la première
-écriture réussie établit le nouvel emplacement interne. Pour revenir
+Les clés historiques ne sont ni modifiées ni supprimées ; la V1.1.10
+réutilise l’emplacement interne de la V1.1.9, sans migration. Pour revenir
 à une ancienne version, il faut exporter le dernier carnet vérifié puis
 le restaurer dans cette version (voir les consignes ci-dessous).
 
 Documents livrés :
-- BILAN-V1.1.9.md — bilan et consignes de contre-recette.
+- BILAN-V1.1.10.md — bilan et consignes de contre-recette.
+- BILAN-V1.1.9.md — bilan historique.
 - BILAN-V1.1.8.md — bilan historique.
 - BILAN-V1.1.7.md — bilan historique.
 - BILAN-V1.1.6.md — bilan historique.
@@ -41,6 +47,7 @@ Documents livrés :
 - BILAN-V1.1.5.md, preuves et références historiques.
 - tests/replay-v1.1.5.js — 446 tests historiques rejoués sur la base.
 - tests/tests-v1.1.6.js — 48 contrôles ciblés (Mini-DOM).
+- tests/contre-recette-v1.1.10.py et tests/cache-v1.1.10.py — contrôles ciblés et mise à jour.
 - tests/contre-recette-v1.1.9.py et tests/cache-v1.1.9.py — scénarios Chromium réel.
 - tests/contre-recette-v1.1.8.py et tests/cache-v1.1.8.py — scénarios historiques.
 - tests/contre-recette-v1.1.7.py et tests/cache-v1.1.7.py — scénarios historiques.
@@ -127,7 +134,7 @@ Le carnet est au **format 6** (champ `rating` : vide, ou entier de 1 à 5)
 depuis la V0.9.0, par le mécanisme de migration sécurisée existant :
 préservation préalable du carnet original, validation des données
 migrées, blocage des écritures en cas d’échec, aucune note inventée. La
-V1.1.9 ne modifie ni le format JSON ni l’enveloppe interne introduite en V1.1.6.
+V1.1.10 ne modifie ni le format JSON ni l’enveloppe interne introduite en V1.1.6.
 Pour les anciens carnets, le stockage interne est réorganisé lors de la première écriture. Les anciennes sauvegardes aux formats 1 à 5
 restent acceptées en restauration et migrées de la même façon. L’import
 individuel JSON accepte le champ facultatif `rating` ; les anciens
@@ -139,6 +146,8 @@ fichiers sans note restent importables, statut « À tester » forcé.
   remplace tout le carnet, après préservation du carnet actuel dans la
   sauvegarde de sécurité interne. À distinguer de l’import individuel,
   qui ajoute une seule recette.
+- **Retour arrière vers V1.1.9** : même enveloppe et mêmes clés ; exporter
+  d’abord le carnet vérifié, fermer les vues et rouvrir l’ancienne génération.
 - **Retour arrière vers V1.0.1 ou V0.9.2** : exporter le carnet courant
   vérifié au format 6 dans Fichiers/iCloud, fermer toutes les vues,
   ouvrir la version ancienne puis restaurer ce fichier. Les anciennes
@@ -150,7 +159,7 @@ fichiers sans note restent importables, statut « À tester » forcé.
 
 ## Fonctionnalités conservées au parking
 
-Non réintroduites dans la V1.1.9, par décision de Michel :
+Non réintroduites dans la V1.1.10, par décision de Michel :
 
 - **P15 — Aides de saisie neutres dans « Modifier la recette »** : ingrédients « Saisir un ingrédient par ligne », préparation « Décrire une étape par ligne », vigilance « Indiquer les précautions éventuelles ». Exemples uniquement dans les champs vides, jamais enregistrés ; recettes existantes préservées. En attente, non développé.
 
