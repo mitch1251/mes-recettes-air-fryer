@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — Guide utilisateur (V1.1.9 candidate)
+# MES RECETTES AIR FRYER — Guide utilisateur (V1.1.10 candidate)
 
 Ton carnet personnel de recettes, sur ton iPhone. Tout reste sur ton
 appareil : aucun compte, aucun serveur. L'application fonctionne aussi
@@ -74,8 +74,12 @@ Sur une fiche, touche **« Mode cuisine »** en haut :
   même sans confirmer l’étape en cours ; **« Chronologie complète »**
   permet de sauter directement à n’importe quelle étape, et de
   revenir sur une opération non réalisée ;
-- **« Confirmer : action réalisée »** confirme l’étape à la main,
-  décochable en retouchant le bouton ;
+- **« Confirmer : action réalisée »** confirme l'étape et affiche
+  automatiquement la suivante en un geste. À la dernière étape, elle
+  confirme seulement l'action, sans terminer la session.
+  Pour annuler une confirmation, reviens sur l'étape et touche
+  **« ✓ Étape terminée »** : tu restes sur cette étape ;
+  **« Suivant › »** avance toujours sans confirmer ;
 - l’étape suivante est rappelée discrètement sous la carte ;
 - les ingrédients se cochent aussi, sur la fiche, devant chaque ligne,
   groupes compris ;

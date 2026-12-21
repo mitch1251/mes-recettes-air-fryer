@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V1.1.9 PWA — candidate corrective WORK V1.1.8.
+/* MES RECETTES AIR FRYER — V1.1.10 PWA — confirmation et étape suivante en un geste, base V1.1.9.
    V1.1.7 — candidate corrective C01/C02.
    Verrou natif exclusif sans attente, sans repli. Carnet et historiques
    dans une seule écriture atomique. Format d'échange JSON 6 inchangé.
@@ -136,7 +136,7 @@ var bundleSeen = false;
 var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.1.9 PWA";
+var APP_VERSION = "V1.1.10 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 /* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
@@ -3564,9 +3564,16 @@ function renderCookingMode(id, sessionResult) {
   var doneBtn = document.getElementById("btn-cooking-done");
   if (doneBtn) bindGesture(doneBtn, "click", function () {
     if (blockCookingActionIfStale(r.id)) return;
-    /* T05 : confirmation et annulation manuelles uniquement. */
-    if (session.doneSteps[index]) delete session.doneSteps[index];
-    else session.doneSteps[index] = true;
+    /* P16 : confirmer explicitement et avancer d’une seule étape.
+       Annuler une confirmation reste sur l’étape ; la dernière
+       étape ne termine jamais la session. Une seule écriture vérifiée
+       sous le verrou existant, pour la coche et la position ensemble. */
+    if (session.doneSteps[index]) {
+      delete session.doneSteps[index];
+    } else {
+      session.doneSteps[index] = true;
+      if (index < steps.length - 1) session.stepIndex = index + 1;
+    }
     renderCookingMode(r.id, persistCookingSession());
   });
   var prevBtn = document.getElementById("btn-cooking-prev");
@@ -5636,11 +5643,11 @@ function refreshSwStatus() {
       show({ state: "indisponible", detail: "cache indisponible sur ce navigateur" });
       return;
     }
-    var name = "mes-recettes-air-fryer-v1.1.9";
+    var name = "mes-recettes-air-fryer-v1.1.10";
     return caches.keys().then(function (keys) {
       if (keys.indexOf(name) === -1) return false;
       return caches.open(name).then(function (cache) {
-        return Promise.all([".", "index.html", "app.js?v=1.1.9",
+        return Promise.all([".", "index.html", "app.js?v=1.1.10",
           "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
           "icons/apple-touch-icon.png"].map(function (asset) {
           return cache.match(new URL(asset, reg.scope).href);
