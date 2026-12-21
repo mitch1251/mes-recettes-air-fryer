@@ -1,16 +1,16 @@
 "use strict";
-/* Service worker — MES RECETTES AIR FRYER V1.0.1 PWA
+/* Service worker — MES RECETTES AIR FRYER V1.1.9 PWA
    Hors connexion après le premier chargement.
    Cloisonnement (W08) : préfixe de cache propre à cette application ;
    le nettoyage ne supprime que les anciennes versions de SES caches,
    jamais ceux d’autres applications hébergées sur la même origine.
    Les recettes vivent dans le stockage local, jamais dans ce cache. */
 var CACHE_PREFIX = "mes-recettes-air-fryer-";
-var CACHE = CACHE_PREFIX + "v1.0.1";
+var CACHE = CACHE_PREFIX + "v1.1.9";
 var ASSETS = [
   ".",
   "index.html",
-  "app.js",
+  "app.js?v=1.1.9",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/icon-512.png",
@@ -20,7 +20,7 @@ var ASSETS = [
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE)
-      .then(function (cache) { return cache.addAll(ASSETS); })
+      .then(function (cache) { return cache.addAll(ASSETS.map(function (url) { return new Request(new URL(url, self.registration.scope).href, { cache: "reload" }); })); })
       .then(function () { return self.skipWaiting(); })
   );
 });
@@ -39,16 +39,21 @@ self.addEventListener("activate", function (event) {
 
 self.addEventListener("fetch", function (event) {
   if (event.request.method !== "GET") return;
+  var url = new URL(event.request.url);
+  if (url.origin !== self.location.origin ||
+      !url.href.startsWith(self.registration.scope)) return;
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then(function (cached) {
-      var network = fetch(event.request).then(function (response) {
-        if (response && response.ok) {
-          var copy = response.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
-        }
-        return response;
-      }).catch(function () { return cached; });
-      return cached || network;
+    caches.open(CACHE).then(function (cache) {
+      return cache.match(event.request).then(function (cached) {
+        // Une génération de cache = une génération de code.
+        // Jamais de remplacement en arrière-plan par le cache HTTP.
+        if (cached) return cached;
+        if (event.request.mode === "navigate" &&
+            (url.pathname === new URL(self.registration.scope).pathname ||
+             url.pathname === new URL("index.html", self.registration.scope).pathname))
+          return cache.match(new URL("index.html", self.registration.scope).href);
+        return fetch(event.request, { cache: "no-store" });
+      });
     })
   );
 });
