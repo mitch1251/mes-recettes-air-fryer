@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V1.0.1 PWA
+# MES RECETTES AIR FRYER — V1.1.9 PWA
 
 Mon carnet personnel de recettes.
 
@@ -10,28 +10,40 @@ Aucun serveur de données, aucun compte utilisateur : les recettes vivent
 dans le stockage local de l’appareil, et l’application fonctionne hors
 connexion après le premier chargement.
 
-**V1.0.1 — P14, optimisation ergonomique de l’accueil**, depuis la
-V1.0.0 publiée et officiellement validée par Michel. Écran d’accueil
-uniquement : titre « Mes recettes Air Fryer » plus compact, sous-titre
-supprimé, boutons « + Nouvelle » et « Importer » côte à côte, champ de
-recherche légèrement moins haut, « Toutes », « Favoris » et « Filtres »
-sur une ligne, filtres par catégorie et statut dans un panneau
-dépliable fermé par défaut, pastille signalant les filtres actifs même
-panneau fermé, zones tactiles d’au moins 44 px, grandes cartes et
-identité pastel conservées. Aucune modification des fiches de cuisine,
-aucune nouvelle fonctionnalité métier, format de données 6 inchangé,
-aucune migration ni dépendance, hors connexion et mécanismes de
-sécurité préservés. Candidate sur la branche distincte `v1.0.1`, créée
-depuis `main` ; rien n’est publié avant la contre-recette indépendante
-et l’autorisation explicite de Michel.
+**V1.1.9 — candidate corrective non publiée, base exclusive V1.1.8.**
+Trois corrections retenues après WORK V1.1.8 : le bandeau de refus
+intercepte les appuis et se ferme explicitement ; une copie directement
+restaurable est prioritaire dans l'historique lorsque le carnet remplacé
+contient d'anciens réglages incompatibles ; un geste cuisine à
+vérification incertaine exige une relecture sans rejeu.
+C01 : le verrou natif Web Locks est l’unique autorisation d’écrire,
+sans attente ni repli ; une écriture refusée n’est jamais rejouée.
+C02 : le carnet et jusqu’à deux sauvegardes distinctes sont enregistrés
+ensemble dans une enveloppe interne atomique, avec relecture de vérification.
+Le format public JSON 6 reste identique ; pas de serveur ni de dépendance.
+L’ancienne V1.0.1 demeure la production selon le dernier état communiqué.
 
-Documents livrés avec la V1.0.1 :
+**Important :** cette candidate n’est pas habilitée pour un carnet réel.
+WORK doit exécuter la contre-recette sur navigateur réel, puis Michel
+valider une PWA de test isolée sur iPhone avant toute publication.
+Les clés historiques ne sont ni modifiées ni supprimées ; la première
+écriture réussie établit le nouvel emplacement interne. Pour revenir
+à une ancienne version, il faut exporter le dernier carnet vérifié puis
+le restaurer dans cette version (voir les consignes ci-dessous).
 
-- `GUIDE-UTILISATEUR.md` — guide simple d’utilisation sur iPhone ;
-- `BILAN-V1.0.1.md` — bilan P14 et preuves de tests ;
-- `MODELE-RECETTE-JSON.md` — documentation du format JSON officiel ;
-- `modele-recette-complete.json` et `modele-recette-minimale.json` —
-  modèles importables tels quels.
+Documents livrés :
+- BILAN-V1.1.9.md — bilan et consignes de contre-recette.
+- BILAN-V1.1.8.md — bilan historique.
+- BILAN-V1.1.7.md — bilan historique.
+- BILAN-V1.1.6.md — bilan historique.
+- GUIDE-UTILISATEUR.md — guide utilisateur.
+- MODELE-RECETTE-JSON.md et les deux modèles JSON.
+- BILAN-V1.1.5.md, preuves et références historiques.
+- tests/replay-v1.1.5.js — 446 tests historiques rejoués sur la base.
+- tests/tests-v1.1.6.js — 48 contrôles ciblés (Mini-DOM).
+- tests/contre-recette-v1.1.9.py et tests/cache-v1.1.9.py — scénarios Chromium réel.
+- tests/contre-recette-v1.1.8.py et tests/cache-v1.1.8.py — scénarios historiques.
+- tests/contre-recette-v1.1.7.py et tests/cache-v1.1.7.py — scénarios historiques.
 
 ## Les six lots, tels que validés
 
@@ -86,6 +98,28 @@ adoption du véritable carnet, sans rejeu automatique : jamais de
 sauvegarde provisoire ou incomplète présentée comme fiable. L’export brut
 de récupération et l’export des véritables sauvegardes de sécurité, qui
 exportent des données réelles déjà préservées, restent disponibles.
+Depuis la V1.1.3, si le carnet ou la session a changé dans une autre
+vue partageant le même stockage, l’écriture issue de l’ancienne vue
+est arrêtée et une relecture est exigée avant de refaire le geste ;
+une écriture dont la relecture échoue est annoncée incertaine et
+bloque de même écritures et exports du carnet courant jusqu’à
+relecture. La précédente copie de sécurité utilisable est préservée
+si un remplacement échoue. Depuis la V1.1.4, un brouillon
+d’éditeur dont la fiche a changé depuis son ouverture est signalé
+obsolète et ne peut plus être enregistré, même en réappuyant sur
+Enregistrer : la saisie reste consultable et il faut choisir
+explicitement de repartir de la recette actualisée. Si le carnet
+ou la session ne peut pas être relu avant une action, l’action est
+arrêtée avant exécution plutôt que tentée à l’aveugle. Une
+sauvegarde de sécurité absente, invalide, brute ou temporairement
+inaccessible est distinguée comme telle ; inaccessible, elle
+interrompt restauration et réinitialisation tant que son état
+n’est pas constaté. Depuis la V1.1.6, toutes les écritures passent par le même
+verrou natif, sans repli. Si le verrou est absent, refusé ou occupé,
+aucun enregistrement n’est effectué ni mis en attente. La lecture
+et les exports vérifiés restent libres. L’écriture unique du carnet
+et de ses copies de sécurité évite de les remplacer séparément
+lors d’une restauration échouée.
 
 ## Format de données 6, sauvegarde, restauration, retour arrière
 
@@ -93,7 +127,8 @@ Le carnet est au **format 6** (champ `rating` : vide, ou entier de 1 à 5)
 depuis la V0.9.0, par le mécanisme de migration sécurisée existant :
 préservation préalable du carnet original, validation des données
 migrées, blocage des écritures en cas d’échec, aucune note inventée. La
-V1.0.1 ne migre rien de plus. Les anciennes sauvegardes aux formats 1 à 5
+V1.1.9 ne modifie ni le format JSON ni l’enveloppe interne introduite en V1.1.6.
+Pour les anciens carnets, le stockage interne est réorganisé lors de la première écriture. Les anciennes sauvegardes aux formats 1 à 5
 restent acceptées en restauration et migrées de la même façon. L’import
 individuel JSON accepte le champ facultatif `rating` ; les anciens
 fichiers sans note restent importables, statut « À tester » forcé.
@@ -104,23 +139,29 @@ fichiers sans note restent importables, statut « À tester » forcé.
   remplace tout le carnet, après préservation du carnet actuel dans la
   sauvegarde de sécurité interne. À distinguer de l’import individuel,
   qui ajoute une seule recette.
-- **Retour arrière vers la V0.9.2** : sans perte, même format 6.
-- **Retour arrière vers la V0.8.1** : elle ne sait pas lire le format 6
-  et affichera l’écran de récupération sans écraser les données. Pour
-  revenir réellement en arrière, restaurer la sauvegarde pré-migration
-  au format 5 : recettes préservées, mais notes saisies depuis la
-  V0.9.0 et modifications postérieures à cette sauvegarde perdues.
+- **Retour arrière vers V1.0.1 ou V0.9.2** : exporter le carnet courant
+  vérifié au format 6 dans Fichiers/iCloud, fermer toutes les vues,
+  ouvrir la version ancienne puis restaurer ce fichier. Les anciennes
+  clés contiennent seulement l’état antérieur à la transition ; un simple
+  changement de version n’est pas suffisant. La session cuisine n’est
+  pas incluse. Si aucun export fiable n’est possible, ne pas revenir en arrière.
+- **Retour arrière vers V0.8.1** : nécessite une sauvegarde au format 5 ;
+  les modifications et notes postérieures à cette sauvegarde sont perdues.
 
 ## Fonctionnalités conservées au parking
 
-Non réintroduites dans la V1.0.1, par décision de Michel :
+Non réintroduites dans la V1.1.9, par décision de Michel :
+
+- **P15 — Aides de saisie neutres dans « Modifier la recette »** : ingrédients « Saisir un ingrédient par ligne », préparation « Décrire une étape par ligne », vigilance « Indiquer les précautions éventuelles ». Exemples uniquement dans les champs vides, jamais enregistrés ; recettes existantes préservées. En attente, non développé.
 
 - **Impression et PDF natifs dans la PWA installée** : réserve W70-01
   acceptée — l’impression native peut rester sans effet en mode installé
   selon la version d’iOS ; la solution retenue reste le partage d’une
   fiche imprimable autonome depuis « Imprimer / PDF », à imprimer ou
   enregistrer en PDF depuis Fichiers. Aucun moteur PDF embarqué.
-- **Chronomètre et alertes sonores** en mode cuisine : écartés au lot 5.
+- **Alertes sonores et minuteries multiples** en mode cuisine : non
+  retenues ; seul le chronomètre général manuel T01 existe,
+  sans aucune notification sonore.
 - **Gestion des stocks, catalogue de produits, regroupement de
   plusieurs recettes, recalcul des quantités ou des prix** : écartés au
   lot 6.
