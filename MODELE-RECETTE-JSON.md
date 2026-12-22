@@ -128,3 +128,5 @@ Aucune chronologie n’est générée ni calculée automatiquement.
 > températures à cœur entre 1 et 150 °C, durées libres acceptées
 > (« environ 25 min »). N’ajoute aucun champ inconnu, aucun `id`.
 > Réponds uniquement avec le JSON, sans commentaire.
+
+En V1.2.5, estimatedTotalMinutes est un champ facultatif de la recette. Indiquer un entier strictement positif en minutes ou omettre la clé. Les anciens lecteurs stricts peuvent refuser le carnet enrichi.

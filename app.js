@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V1.1.10 PWA — confirmation et étape suivante en un geste, base V1.1.9.
+/* MES RECETTES AIR FRYER — V1.2.8 PWA — cuisine guidée de la préparation au service, base V1.1.10.
    V1.1.7 — candidate corrective C01/C02.
    Verrou natif exclusif sans attente, sans repli. Carnet et historiques
    dans une seule écriture atomique. Format d'échange JSON 6 inchangé.
@@ -136,7 +136,7 @@ var bundleSeen = false;
 var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.1.10 PWA";
+var APP_VERSION = "V1.2.8 PWA";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 /* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
@@ -170,6 +170,7 @@ var SEED = {
   recipes: [
     {
       id: "recette-initiale-poulet-riz",
+      estimatedTotalMinutes: 70,
       title: "Poulet mariné, riz, courgettes et champignons forestiers",
       subtitle: "Recette testée — tiroir 1, tiroir 2 et poêle",
       ingredients: [
@@ -183,9 +184,9 @@ var SEED = {
         "Champignons forestiers congelés crus."
       ],
       preparation: [
-        "Marinade de 30 minutes au réfrigérateur, idéalement.",
-        "Rincer le riz.",
-        "Couper les courgettes en demi-rondelles de 1,5 à 2 cm et les assaisonner avec de l’huile d’olive, du sel et du poivre."
+        "Dans un bol, mélanger 1 cuillère à soupe d’huile d’olive, 1 cuillère à café de paprika, ½ cuillère à café d’ail en poudre et des herbes de Provence. Saler et poivrer. Enrober les 2 pilons de poulet. Couvrir et laisser mariner 30 min au réfrigérateur. Pendant ce temps, préparer le riz et les courgettes.",
+        "Rincer le riz dans une passoire en utilisant la quantité habituelle. Égoutter et déposer le riz dans un bol adapté au tiroir 2 et résistant à 240 °C. Réserver la quantité d’eau habituelle sans la verser.",
+        "Couper les courgettes en demi-rondelles de 1,5 à 2 cm. Assaisonner avec de l’huile d’olive, du sel et du poivre. Réserver pour les 12 dernières minutes de cuisson du poulet."
       ],
       tiles: [
         {
@@ -211,19 +212,19 @@ var SEED = {
         }
       ],
       timeline: [
-        { time: "00 min", title: "Lancer le poulet et les champignons", text: "Lancer les pilons et commencer la cuisson des champignons à la poêle." },
-        { time: "04 min", title: "Préchauffer et faire bouillir", text: "Préchauffer le tiroir 2 et faire bouillir l’eau dans la bouilloire." },
-        { time: "09 min", title: "Lancer le riz", text: "Verser l’eau bouillante sur le riz, couvrir le bol d’aluminium bien fixé et lancer la cuisson." },
-        { time: "13 min", title: "Retourner et ajouter les courgettes", text: "Retourner les pilons et ajouter les courgettes." },
-        { time: "25 min", title: "Repos du riz, contrôle du poulet", text: "Laisser reposer le riz couvert pendant 5 minutes, tiroir éteint. Contrôler le poulet avec la sonde." },
-        { time: "Assemblage", title: "Réunir et terminer", text: "Lorsque le poulet et les champignons sont entièrement cuits, les réunir avec les courgettes dans le tiroir 1. Terminer en mode AIR FRY à 180 °C pendant 3 à 5 minutes." },
-        { time: "30 à 35 min", title: "Servir", text: "Servir lorsque toutes les cuissons sont terminées." }
+        { time: "00 min", title: "Lancer le poulet et les champignons", text: "Tiroir 1 · AIR FRY · 200 °C\nUne fois la marinade terminée, déposer les 2 pilons et programmer environ 25 min.\nPoêle · Feu moyen\nEn parallèle, cuire les champignons forestiers surgelés, environ 20 à 30 min. N’utiliser que des espèces comestibles identifiées avec certitude. Cuire chaque espèce séparément selon ses exigences." },
+        { time: "04 min", title: "Préchauffer et faire bouillir", text: "Tiroir 2 · AIR FRY · 240 °C\nPréchauffer à vide pendant 5 min. Pendant ce temps, faire bouillir dans la bouilloire la quantité d’eau habituelle pour le riz." },
+        { time: "09 min", title: "Lancer le riz", text: "Tiroir 2 · AIR FRY · 240 °C\nVerser la quantité habituelle d’eau bouillante sur le riz rincé dans le bol résistant à 240 °C. Si l’appareil autorise l’aluminium, le fixer fermement sur le bol, loin de la résistance. Placer le bol couvert dans le tiroir préchauffé et cuire 16 min." },
+        { time: "13 min", title: "Retourner et ajouter les courgettes", text: "Tiroir 1 · Conserver le réglage en cours\nRetourner les 2 pilons. Ajouter les demi-rondelles de courgettes assaisonnées et poursuivre la cuisson 12 min." },
+        { time: "25 min", title: "Repos du riz, contrôle du poulet", text: "Tiroir 2 · Éteint\nUne fois le riz cuit, laisser reposer le riz couvert 5 min dans le tiroir éteint.\nTiroir 1 · Contrôler le poulet\nVérifier à la sonde que chaque pilon atteint au moins 74 °C à cœur, sans toucher l’os. Prolonger si nécessaire et contrôler à nouveau. Réserver les courgettes si elles sont déjà cuites." },
+        { time: "Assemblage", title: "Réunir et terminer", text: "Tiroir 1 · AIR FRY · 180 °C\nUne fois les pilons cuits à cœur (74 °C minimum) et les champignons entièrement cuits à la poêle, les réunir avec les courgettes. Ajouter ail et persil si souhaité. Régler à 180 °C et terminer 3 à 5 min." },
+        { time: "30 à 35 min", title: "Servir", text: "Après les 5 min de repos du riz, retirer le bol du tiroir 2 avec des maniques. Découvrir en évitant la vapeur. Servir le riz avec les 2 pilons cuits à cœur, les courgettes et les champignons entièrement cuits." }
       ],
       vigilance: [
         "Poulet : 74 °C minimum à cœur, sonde sans toucher l’os. Prolonger la cuisson si nécessaire.",
         "Riz : bol résistant à 240 °C, aluminium correctement fixé et sans contact avec la résistance.",
         "Champignons sauvages : uniquement des espèces comestibles identifiées avec certitude, cuites séparément selon les exigences de chaque espèce avant assemblage.",
-        "Durée totale indicative, hors marinade et préparation."
+        "Les repères de cuisson commencent après la préparation et la marinade."
       ],
       observations: [],
       categoryIds: [],
@@ -401,7 +402,7 @@ function validateData(data) {
           ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost"]
           : data.version === 5
             ? ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost", "cookingProgram"]
-            : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost", "cookingProgram", "rating"];
+            : ["id", "title", "subtitle", "ingredients", "preparation", "tiles", "timeline", "vigilance", "observations", "categoryIds", "favorite", "servings", "status", "lastTried", "nextAdjustments", "totalCost", "cookingProgram", "rating", "estimatedTotalMinutes"];
   var seenIds = [];
   var allRecipes = data.recipes.slice();
   if (data.version >= 3) {
@@ -424,6 +425,8 @@ function validateData(data) {
       if (recipeKeys.indexOf(keys[k]) < 0)
         return fail(where + " invalide : champ inconnu « " + keys[k] + " ».");
     }
+    if (rec.estimatedTotalMinutes != null && !validMinutes(rec.estimatedTotalMinutes))
+      return fail(where + " invalide. La durée totale estimée doit être un nombre entier positif de minutes.");
     if (typeof rec.id !== "string" || !rec.id.trim())
       return fail(where + " invalide : identifiant manquant ou incorrect.");
     if (seenIds.indexOf(rec.id) >= 0)
@@ -813,7 +816,7 @@ var WRITE_GESTURE_IDS = [
   "btn-save", "btn-heart", "btn-cat-add",
   "btn-retry-migration", "btn-retry-save", "btn-import-confirm",
   "btn-session-reset-checks", "btn-session-persist-retry",
-  "btn-cooking-timer", "btn-cooking-done",
+  "btn-cooking-skip-prep", "btn-cooking-done",
   "btn-cooking-prev", "btn-cooking-next"
 ];
 function gestureNeedsWriteLock(el, type) {
@@ -825,9 +828,25 @@ function gestureNeedsWriteLock(el, type) {
     }) || (el.getAttribute("data-ingredient-index") !== null &&
       cookingSession && cookingSession.active);
 }
+// Un second contact peut toucher un autre bouton après le changement de carte.
+var lastGuideContact = null;
+function sessionGuideButton(el) { return /^btn-cooking-/.test(el.id || "") || (el.hasAttribute && el.hasAttribute("data-cooking-step")); }
 function bindGesture(el, type, fn) {
   if (!el || typeof el.addEventListener !== "function") return;
   el.addEventListener(type, function (event) {
+    if (type === "click" && event && event.detail > 0 && sessionGuideButton(el)) {
+      var last = lastGuideContact;
+      var confirmStep = el.id === "btn-cooking-done";
+      if (last && last.session === cookingSession &&
+          performance.now() - last.at < 350 &&
+          (confirmStep || Math.hypot(event.clientX - last.x, event.clientY - last.y) < 32)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      lastGuideContact = confirmStep ? {at: performance.now(), x: event.clientX,
+        y: event.clientY, session: cookingSession} : null;
+    }
     if (!gestureNeedsWriteLock(el, type)) {
       if (type === "click" || type === "change" || type === "input")
         invalidateWriteGesture();
@@ -1224,7 +1243,7 @@ var filtersPanelOpen = false;
    recette ni le carnet. V1.1.0 T07 : dès l’entrée en mode cuisine,
    la session devient la session active unique, conservée
    temporairement sous SESSION_KEY (clé distincte, hors sauvegardes
-   et exports) : recette, étape courante, coches et chronomètre
+   et exports) : recette, étape courante et coches
    survivent à la navigation, à l’interruption et à la fermeture.
    T08 : seule la fin explicite (confirmée) l’efface et remet tout
    à zéro. Commencer sur une autre recette alors qu’une session est
@@ -1235,7 +1254,6 @@ var filtersPanelOpen = false;
    cuisine, libéré à chaque sortie du mode ; mécanisme inchangé. */
 var cookingSession = null;       /* session affichée (active ou éphémère) */
 var activeCookingSession = null; /* session active conservée (T07) */
-var cookingTimerInterval = null;
 var cookingSessionPersistFailed = false;
 /* W110-03 : "read" = session enregistrée non lue (lecture échouée),
    "invalid" = contenu illisible ; dans les deux cas aucune écriture
@@ -1256,7 +1274,8 @@ function newCookingSession(id, title) {
   return {
     recipeId: id, recipeTitle: title || "", recipeFingerprint: "",
     active: false,
-    stepIndex: 0, inCookingMode: false,
+    stepIndex: 0, prepIndex: 0, guidePhase: "preparation",
+    preparationFingerprint: "", donePreparation: {}, inCookingMode: false,
     checkedIngredients: {}, doneSteps: {},
     timerStartedAt: null, timerAccumulatedMs: 0, timerRunning: false,
     wakeLockWanted: false, wakeLock: null, wakeLockPending: null,
@@ -1292,10 +1311,52 @@ function cookingRecipeFingerprint(recipe) {
     hash = ((hash << 5) + hash + content.charCodeAt(i)) >>> 0;
   return "fp" + content.length + "-" + hash.toString(16);
 }
+/* La préparation et la chronologie gardent deux espaces de coches.
+   Les positions de cuisson historiques ne changent donc jamais. */
+function preparationFingerprint(recipe) {
+  return JSON.stringify(recipe ? recipe.preparation || [] : []);
+}
+function guidedSteps(recipe) {
+  var steps = (recipe.preparation || []).map(function (line, i) {
+    return { phase: "preparation", localIndex: i, text: line };
+  });
+  (recipe.timeline || []).forEach(function (step, i) {
+    steps.push({ phase: "cuisson", localIndex: i, text: step.text,
+      time: step.time, title: step.title });
+  });
+  /* Conserver les indices de la recette pour les coches existantes.
+     Un repère horaire seul ne donne aucune consigne à exécuter. */
+  return steps.filter(function (st) {
+    return (st.title || "").trim() || (st.text || "").trim();
+  });
+}
+function guidedIndex(session, steps) {
+  var matches = steps.filter(function (st) { return st.phase === session.guidePhase; });
+  if (!matches.length) return 0;
+  var local = session.guidePhase === "preparation" ? session.prepIndex : session.stepIndex;
+  var current = matches.find(function (st) { return st.localIndex >= local; });
+  if (current) return steps.indexOf(current);
+  var last = steps.indexOf(matches[matches.length - 1]);
+  return Math.min(last + 1, steps.length - 1);
+}
+function setGuidedIndex(session, steps, index) {
+  var step = steps[index];
+  if (!step) return;
+  session.guidePhase = step.phase;
+  if (step.phase === "preparation") session.prepIndex = step.localIndex;
+  else session.stepIndex = step.localIndex;
+}
+function guideChecks(session, step) {
+  return step.phase === "preparation" ? session.donePreparation : session.doneSteps;
+}
+function guideDone(session, step) {
+  return !!guideChecks(session, step)[step.localIndex];
+}
 function cookingSessionHasProgress(session) {
   return !!session && (session.stepIndex > 0 ||
     Object.keys(session.checkedIngredients || {}).length > 0 ||
-    Object.keys(session.doneSteps || {}).length > 0);
+    Object.keys(session.doneSteps || {}).length > 0 ||
+    session.prepIndex > 0 || Object.keys(session.donePreparation || {}).length > 0);
 }
 function cookingSessionIncompatible(session, recipe) {
   if (!session || !session.active || !recipe ||
@@ -1305,8 +1366,9 @@ function cookingSessionIncompatible(session, recipe) {
      sans progression, l’empreinte est adoptée à la reprise. */
   if (!session.recipeFingerprint)
     return cookingSessionHasProgress(session);
-  return session.recipeFingerprint !==
-    cookingRecipeFingerprint(recipe);
+  return session.recipeFingerprint !== cookingRecipeFingerprint(recipe) ||
+    (session.preparationFingerprint !== "" &&
+      session.preparationFingerprint !== preparationFingerprint(recipe));
 }
 function readStoredCookingSession() {
   var got = storageGet(SESSION_KEY);
@@ -1330,6 +1392,13 @@ function readStoredCookingSession() {
   session.checkedIngredients =
     sanitizeSessionChecks(parsed.checkedIngredients);
   session.doneSteps = sanitizeSessionChecks(parsed.doneSteps);
+  /* Une session V1.1.x reprend sa cuisson, sans cocher la préparation. */
+  session.guidePhase = parsed.guidePhase === "preparation" ? "preparation" : "cuisson";
+  session.prepIndex = Number.isInteger(parsed.prepIndex) && parsed.prepIndex >= 0
+    ? parsed.prepIndex : 0;
+  session.donePreparation = sanitizeSessionChecks(parsed.donePreparation);
+  session.preparationFingerprint = typeof parsed.preparationFingerprint === "string"
+    ? parsed.preparationFingerprint : "";
   session.timerAccumulatedMs =
     typeof parsed.timerAccumulatedMs === "number" &&
     isFinite(parsed.timerAccumulatedMs) &&
@@ -1376,7 +1445,6 @@ function rereadCookingSession() {
      W111-02 : libérer le maintien de l’écran de la session en
      mémoire AVANT de la remplacer, demande en cours comprise —
      aucun verrou orphelin ne survit à la relecture. */
-  stopCookingTimerDisplay();
   releaseCookingWakeLock(cookingSession);
   if (activeCookingSession &&
       activeCookingSession !== cookingSession)
@@ -1435,6 +1503,9 @@ function persistCookingSession() {
     stepIndex: session.stepIndex,
     checkedIngredients: session.checkedIngredients,
     doneSteps: session.doneSteps,
+    guidePhase: session.guidePhase, prepIndex: session.prepIndex,
+    donePreparation: session.donePreparation,
+    preparationFingerprint: session.preparationFingerprint,
     timerStartedAt: session.timerStartedAt,
     timerAccumulatedMs: session.timerAccumulatedMs,
     timerRunning: session.timerRunning,
@@ -1541,63 +1612,6 @@ function eraseStoredCookingSession() {
   if (!back.ok) return "uncertain";
   return back.value === null ? "erased" : "failed";
 }
-function cookingElapsedMs(session, now) {
-  if (!session) return 0;
-  var elapsed = session.timerAccumulatedMs || 0;
-  if (session.timerRunning && session.timerStartedAt !== null)
-    elapsed += Math.max(0, (now || Date.now()) - session.timerStartedAt);
-  return Math.max(0, elapsed);
-}
-function formatCookingElapsed(ms) {
-  var totalSeconds = Math.floor(Math.max(0, ms) / 1000);
-  var hours = Math.floor(totalSeconds / 3600);
-  var minutes = Math.floor((totalSeconds % 3600) / 60);
-  var seconds = totalSeconds % 60;
-  function pad(n) { return (n < 10 ? "0" : "") + n; }
-  return hours > 0
-    ? hours + ":" + pad(minutes) + ":" + pad(seconds)
-    : pad(minutes) + ":" + pad(seconds);
-}
-function cookingTimerStarted(session) {
-  return !!session && (session.timerRunning ||
-    session.timerAccumulatedMs > 0);
-}
-function stopCookingTimerDisplay() {
-  if (cookingTimerInterval !== null) {
-    clearInterval(cookingTimerInterval);
-    cookingTimerInterval = null;
-  }
-}
-function updateCookingElapsedDisplay() {
-  var el = document.getElementById("cooking-elapsed");
-  if (el && cookingSession)
-    el.textContent = formatCookingElapsed(
-      cookingElapsedMs(cookingSession));
-}
-function startCookingTimerDisplay() {
-  stopCookingTimerDisplay();
-  updateCookingElapsedDisplay();
-  if (!cookingSession || !cookingSession.inCookingMode ||
-      !cookingSession.timerRunning) return;
-  /* Un seul affichage du temps écoulé, mis à jour en place sans
-     réaffichage : ni position, ni focus, ni coches perturbés. */
-  cookingTimerInterval = setInterval(updateCookingElapsedDisplay, 1000);
-  if (cookingTimerInterval && cookingTimerInterval.unref)
-    cookingTimerInterval.unref();
-}
-function toggleCookingTimer() {
-  if (!cookingSession || !cookingSession.active) return;
-  var session = cookingSession;
-  if (session.timerRunning) {
-    session.timerAccumulatedMs = cookingElapsedMs(session);
-    session.timerRunning = false;
-    session.timerStartedAt = null;
-  } else {
-    session.timerStartedAt = Date.now();
-    session.timerRunning = true;
-  }
-  return persistCookingSession();
-}
 /* Lot 6 — G01 liste de courses : coches uniquement en mémoire, jamais
    écrites dans la recette ni le carnet. La session vit tant qu’on reste
    sur la fiche ou sa liste ; quitter la fiche la remet à zéro. */
@@ -1616,7 +1630,7 @@ function wakeLockSupported() {
 }
 function ensureCookingSession(id, title) {
   if (cookingSession && cookingSession.recipeId === id) {
-    if (title) cookingSession.recipeTitle = title;
+    if (title && !originalNotebookUnread()) cookingSession.recipeTitle = title;
     return cookingSession;
   }
   if (activeCookingSession && activeCookingSession.recipeId === id) {
@@ -1624,7 +1638,7 @@ function ensureCookingSession(id, title) {
     releaseCookingWakeLock(cookingSession);
     if (cookingSession) cookingSession.inCookingMode = false;
     cookingSession = activeCookingSession;
-    if (title) cookingSession.recipeTitle = title;
+    if (title && !originalNotebookUnread()) cookingSession.recipeTitle = title;
     return cookingSession;
   }
   /* Fiche d’une autre recette : session d’affichage éphémère, la
@@ -1637,8 +1651,12 @@ function ensureCookingSession(id, title) {
 }
 function activateCookingSession(session, title, recipe) {
   if (title) session.recipeTitle = title;
-  if (recipe) session.recipeFingerprint =
-    cookingRecipeFingerprint(recipe);
+  if (recipe) {
+    session.recipeFingerprint = cookingRecipeFingerprint(recipe);
+    session.preparationFingerprint = preparationFingerprint(recipe);
+    var steps = guidedSteps(recipe);
+    setGuidedIndex(session, steps, guidedIndex(session, steps));
+  }
   session.active = true;
   if (cookingSession && cookingSession !== session) {
     releaseCookingWakeLock(cookingSession);
@@ -1680,7 +1698,6 @@ function leaveCookingView() {
   /* Navigation ou interruption : la session active est conservée
      (T07), seule la vue éphémère est abandonnée ; le maintien de
      l’écran est libéré comme à chaque sortie du mode cuisine. */
-  stopCookingTimerDisplay();
   if (!cookingSession) return;
   cookingSession.inCookingMode = false;
   releaseCookingWakeLock();
@@ -1783,7 +1800,6 @@ function endCookingSession() {
       "session » quand le stockage redevient accessible." };
     return false;
   }
-  stopCookingTimerDisplay();
   /* W111-02 : maintien de l’écran libéré à la fin de session,
      session affichée et session active si elles diffèrent. */
   releaseCookingWakeLock(cookingSession);
@@ -1809,7 +1825,7 @@ function confirmEndCookingSession(rerender) {
   if (!activeCookingSession) return false;
   var title = activeCookingSession.recipeTitle || "cette recette";
   if (!window.confirm("Terminer la session de cuisine de « " + title +
-      " » et remettre coches, étape et chronomètre à zéro ? " +
+      " » et remettre coches et progression à zéro ? " +
       "La recette ne sera pas modifiée."))
     return false;
   return withWriteLock(function () {
@@ -1892,7 +1908,7 @@ function resumeSessionResettingChecks() {
     return false;
   /* W110-01 : décision explicite du cuisinier — reprendre la
      session devenue incompatible en repartant des coches et de
-     l’étape à zéro, chronomètre conservé, sans aucun
+     l’étape à zéro, sans aucun
      rapprochement avec les anciennes positions. */
   var session = activeCookingSession;
   if (!session) return false;
@@ -1906,9 +1922,13 @@ function resumeSessionResettingChecks() {
   }
   session.checkedIngredients = {};
   session.doneSteps = {};
+  session.donePreparation = {};
+  session.prepIndex = 0;
+  session.guidePhase = "preparation";
   session.stepIndex = 0;
   session.recipeTitle = recipe.title;
   session.recipeFingerprint = cookingRecipeFingerprint(recipe);
+  session.preparationFingerprint = preparationFingerprint(recipe);
   if (cookingSession && cookingSession !== session) {
     releaseCookingWakeLock(cookingSession);
     cookingSession.inCookingMode = false;
@@ -1958,21 +1978,14 @@ function cookingSessionBannerHtml() {
   var title = recipe ? recipe.title : (session.recipeTitle || "");
   var incompatible = cookingSessionIncompatible(session, recipe);
   var details = [];
-  if (cookingTimerStarted(session))
-    details.push("Temps écoulé : " +
-      formatCookingElapsed(cookingElapsedMs(session)) +
-      (session.timerRunning ? "" : " (en pause)"));
-  /* W110-01 : incompatible, ni étape ni confirmations ne sont
-     affichées — elles ne doivent pas être attribuées aux
-     nouvelles positions. */
-  if (!incompatible && recipe && recipe.timeline &&
-      recipe.timeline.length) {
-    var stepNo = Math.min(session.stepIndex + 1, recipe.timeline.length);
-    var doneCount = recipe.timeline.filter(function (st, i) {
-      return session.doneSteps[i];
-    }).length;
-    details.push("Étape " + stepNo + " sur " + recipe.timeline.length +
-      " · " + doneCount + " confirmée(s)");
+  if (!incompatible && recipe) {
+    var steps = guidedSteps(recipe);
+    if (steps.length) {
+      var index = guidedIndex(session, steps);
+      var doneCount = steps.filter(function (st) { return guideDone(session, st); }).length;
+      details.push((steps[index].phase === "preparation" ? "Préparation" : "Cuisson / service") +
+        " · Étape " + (index + 1) + " sur " + steps.length + " · " + doneCount + " confirmée(s)");
+    }
   }
   html += '<section class="card cooking-session-banner no-print" ' +
     'aria-label="Session de cuisine en cours">' +
@@ -1983,7 +1996,7 @@ function cookingSessionBannerHtml() {
       esc(details.join(" · ")) + "</div>";
   if (incompatible)
     html += '<p class="hint">La recette a changé depuis le début ' +
-      "de cette session (ingrédients ou chronologie modifiés, " +
+      "de cette session (ingrédients, préparation ou chronologie modifiés, " +
       "réorganisés ou restaurés) : la session est incompatible " +
       "avec son contenu actuel, et ses confirmations ne seront " +
       "pas attribuées à d’autres étapes ou ingrédients. " +
@@ -2089,7 +2102,7 @@ function enterCookingMode(id) {
       "une autre recette";
     if (!window.confirm("Une session de cuisine est en cours sur « " +
         otherTitle + " ». La terminer et commencer une session sur « " +
-        r.title + " » ? Ses coches et son chronomètre seront remis " +
+        r.title + " » ? Ses coches et sa progression seront remis " +
         "à zéro, sans modifier aucune recette."))
       return false;
   }
@@ -2198,10 +2211,6 @@ function cookingVisibilityChanged() {
 if (typeof document !== "undefined" &&
     typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", cookingVisibilityChanged);
-  /* T07 : au retour au premier plan, le temps écoulé affiché est
-     recalculé depuis l’horodatage conservé, sans rien valider. */
-  document.addEventListener("visibilitychange",
-    updateCookingElapsedDisplay);
 }
 function normalizeText(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -2259,6 +2268,11 @@ function saveDraft() {
   if (controls) return { ok: false, error: controls.error, message: controls.message };
   var candidate = clone(data);
   var cleanDraft = clone(draft);
+  var minutes = draft.estimatedTotalMinutes == null ? "" : String(draft.estimatedTotalMinutes).trim();
+  if (minutes && (!/^[0-9]+$/.test(minutes) || !validMinutes(Number(minutes))))
+    return { ok:false, error:"total-minutes-invalide" };
+  if (minutes) cleanDraft.estimatedTotalMinutes = Number(minutes);
+  else delete cleanDraft.estimatedTotalMinutes;
   cleanDraft.servings = servings.value;
   cleanDraft.totalCost = cost.value;
   cleanDraft.lastTried = cleanDraft.lastTried || null;
@@ -2399,6 +2413,16 @@ function toggleFavorite(id) {
    indépendante du statut. Réappuyer sur l’étoile courante retire la
    note. Conservée par les modifications, la corbeille, la restauration
    et la sauvegarde complète (champ rating du format 6). */
+function validMinutes(n) {
+  return Number.isSafeInteger(n) && n > 0;
+}
+function durationHtml(r) {
+  var n = r.estimatedTotalMinutes;
+  if (!validMinutes(n)) return "";
+  var h = Math.floor(n / 60), m = n % 60;
+  var label = h ? h + " h" + (m ? " " + String(m).padStart(2, "0") : "") : m + " min";
+  return '<div class="estimated-duration">Durée totale · Environ ' + label + '</div>';
+}
 function ratingStarsText(rating) {
   if (!rating) return "";
   var text = "";
@@ -2764,7 +2788,7 @@ function renderHome() {
     html += '<div class="card recipe-card" data-open="' + esc(r.id) + '" role="button" tabindex="0">' +
       '<button class="heart" data-heart="' + esc(r.id) + '" aria-label="Favori">' + (r.favorite ? "♥" : "♡") + "</button>" +
       '<div class="title">' + esc(r.title) + "</div>";
-    html += ratingDisplayHtml(r);
+    html += durationHtml(r) + ratingDisplayHtml(r);
     if (r.subtitle) html += '<div class="meta">' + esc(r.subtitle) + "</div>";
     if (recipeCategoryNames(r).length)
       html += '<div class="meta">' + esc(recipeCategoryNames(r).join(" · ")) + "</div>";
@@ -2850,9 +2874,9 @@ function renderHome() {
 }
 
 /* ---------- Fiche recette ---------- */
-function ingredientsSection(items, checkable, hideChecks) {
+function ingredientsSection(items, checkable, hideChecks, compact) {
   if (!items.length) return "";
-  var html = "<h2>Ingrédients</h2>" + '<div class="card">';
+  var html = compact ? "" : "<h2>Ingrédients</h2>" + '<div class="card">';
   var inList = false;
   items.forEach(function (line, index) {
     var group = ingredientGroupName(line);
@@ -2880,7 +2904,7 @@ function ingredientsSection(items, checkable, hideChecks) {
     }
   });
   if (inList) html += "</ul>";
-  return html + "</div>";
+  return compact ? html : html + "</div>";
 }
 function listSection(title, items) {
   if (!items.length) return "";
@@ -2892,6 +2916,7 @@ function listSection(title, items) {
    l’écran recette et par la fiche imprimable autonome (W70-01). */
 function recipeContentHtml(r, checkableIngredients, ratingHtml) {
   var html = "<h1>" + esc(r.title) + "</h1>";
+  html += durationHtml(r);
   if (r.subtitle) html += '<p class="subtitle">' + esc(r.subtitle) + "</p>";
   if (recipeCategoryNames(r).length || r.status || r.cookingProgram) {
     html += '<div class="chips">';
@@ -2952,9 +2977,7 @@ function recipeContentHtml(r, checkableIngredients, ratingHtml) {
       html += '<section class="step-card"><div class="when">' + esc(s.time) + "</div>";
       if (s.title) html += '<div class="step-title">' + esc(s.title) + "</div>";
       html += '<div class="instructions">';
-      s.text.split("\n").forEach(function (p) {
-        if (p.trim()) html += "<p>" + esc(p) + "</p>";
-      });
+      html += instructionHtml(s.text);
       html += "</div></section>";
     });
   }
@@ -3000,7 +3023,6 @@ function renderRecipe(id) {
   ensureCookingSession(r.id, r.title);
   ensureShoppingSession(r.id);
   cookingSession.inCookingMode = false;
-  stopCookingTimerDisplay();
   releaseCookingWakeLock();
   collectCurrentSection = null;
   renderNav();
@@ -3334,23 +3356,25 @@ function renderShoppingList(id) {
   });
 }
 
-/* ---------- Mode cuisine : lot 5 + V1.1.0 T01–T08 ----------
-   Temps écoulé et progression indépendants : le chronomètre,
-   déclenché manuellement, ne valide aucune étape, ne bloque rien
-   et ne recalcule ni durées, ni températures, ni chronologie.
-   Navigation libre, confirmation manuelle décochable, étape
-   suivante discrète, chronologie complète accessible, session
-   conservée et reprise (T07), fin explicite (T08). */
+/* ---------- Mode cuisine : V1.2.8 ---------- 
+   Préparation puis chronologie existante. Navigation libre,
+   confirmation manuelle décochable, repères prévus, aucun
+   chronomètre général, session conservée et fin explicite. */
 function exitCookingMode(id) {
   /* Sortie du mode : retour fiche, session active conservée,
      maintien de l’écran libéré. */
   if (cookingSession) {
     cookingSession.inCookingMode = false;
-    stopCookingTimerDisplay();
     releaseCookingWakeLock();
   }
   renderRecipe(id);
 }
+// Une seule source pour la fiche et le mode cuisine. Le texte reste libre.
+function instructionHtml(text) {
+  return String(text || "").split("\n").filter(function(line){return line.trim();})
+    .map(function(line){return "<p>" + esc(line) + "</p>";}).join("");
+}
+
 function renderCookingMode(id, sessionResult) {
   if (blockWhileImportUncertain()) return;
   /* V1.1.3 M02 : jamais de cuisine sur la recette d’exemple. */
@@ -3388,20 +3412,16 @@ function renderCookingMode(id, sessionResult) {
   session.inCookingMode = true;
   collectCurrentSection = null;
   renderNav();
-  var steps = r.timeline || [];
-  if (session.stepIndex >= steps.length)
-    session.stepIndex = Math.max(0, steps.length - 1);
-  if (session.stepIndex < 0) session.stepIndex = 0;
-  var index = session.stepIndex;
-  var doneCount = steps.filter(function (st, i) {
-    return session.doneSteps[i];
+  var steps = guidedSteps(r);
+  var index = guidedIndex(session, steps);
+  var doneCount = steps.filter(function (st) {
+    return guideDone(session, st);
   }).length;
   var wakeOn = session.wakeLockState === "on" ||
     session.wakeLockState === "pending";
   var wakeLabel = wakeOn
     ? "Garder l’écran allumé : oui"
     : "Garder l’écran allumé : non";
-  var timerOn = cookingTimerStarted(session);
   var html = '<div class="top-row no-print">' +
     '<button class="back" id="btn-cooking-quit" type="button">‹ Quitter</button>' +
     '<span class="cooking-progress-label">' +
@@ -3409,59 +3429,52 @@ function renderCookingMode(id, sessionResult) {
       : "Mode cuisine") + "</span></div>" +
     noticeHtml() +
     '<p class="subtitle cooking-recipe-title">' + esc(r.title) + "</p>";
-  /* T01/T02/T03 : temps écoulé, seulement s’il est activé, distinct
-     du moment prévu affiché dans la carte d’étape. Sans démarrage,
-     tout le mode cuisine reste pleinement utilisable. */
-  html += '<section class="card cooking-timer no-print" ' +
-    'aria-label="Chronomètre général">' +
-    '<div class="cooking-timer-main">' +
-    '<span class="cooking-timer-label">Temps écoulé</span>' +
-    '<span class="cooking-elapsed" id="cooking-elapsed">' +
-    formatCookingElapsed(cookingElapsedMs(session)) + "</span></div>" +
-    '<button class="btn cooking-timer-btn" id="btn-cooking-timer" ' +
-    'type="button" aria-pressed="' +
-    (session.timerRunning ? "true" : "false") + '">' +
-    (!timerOn ? "Démarrer le chronomètre"
-      : session.timerRunning ? "Pause" : "Reprendre") +
-    "</button>" +
-    '<p class="hint">' + (!timerOn
-      ? "Facultatif : tu peux cuisiner sans chronomètre. "
-      : session.timerRunning ? "Chronomètre en cours. "
-      : "Chronomètre en pause. ") +
-    "Il ne valide aucune étape et ne bloque rien.</p></section>";
   html += cookingSessionBlockedHtml() +
     cookingSessionPersistWarningHtml();
-  if (r.tiles && r.tiles.length) {
-    html += '<div class="chips cooking-settings" ' +
-      'aria-label="Réglages de cuisson">';
+
+  var hasIngredients = r.ingredients.some(function (line) { return line.trim(); });
+  var notes = listSection("Points de vigilance", r.vigilance) +
+    listSection("Observations", r.observations);
+  var refs = [];
+  if (hasIngredients) {
+    var portions = r.servings ? '<p>' + esc(String(r.servings)) +
+      (r.servings === 1 ? " personne" : " personnes") + '</p>' : "";
+    refs.push(["ingredients", "Ingrédients", portions + ingredientsSection(r.ingredients, false, false, true)]);
+  }
+  if (r.tiles.length || r.cookingProgram) {
+    var settings = '<p class="hint">Ces réglages sont indépendants des consignes de chaque étape.</p>';
+    if (r.cookingProgram) settings += '<p>' + esc(PROGRAM_LABELS[r.cookingProgram] || r.cookingProgram) + '</p>';
     r.tiles.forEach(function (t) {
-      html += '<span class="chip ' + esc(t.kind) + '">' +
-        esc(t.title) + (t.mode ? " · " + esc(t.mode) : "") +
-        (t.temp ? " · " + esc(t.temp) + " °C" : "") + "</span>";
+      settings += '<h2>' + esc(t.title) + (t.mode ? " · " + esc(t.mode) : "") +
+        (t.temp ? " · " + esc(t.temp) + " °C" : "") + '</h2>';
+      (t.lines || []).forEach(function (line) {
+        settings += '<p>' + esc(line.label) + ' : <strong>' + esc(line.value) + '</strong></p>';
+      });
+      if (t.coreTemp) settings += '<p>' + esc(t.coreFood || "À cœur") + ' : <strong>' + esc(t.coreTemp) + ' °C</strong></p>';
     });
-    html += "</div>";
+    refs.push(["settings", "Réglages", settings]);
+  }
+  if (notes) refs.push(["notes", "Notes", notes]);
+  if (refs.length) {
+    html += '<div class="cook-refs"><div class="cook-links">' + refs.map(function (item) {
+      return '<button type="button" aria-expanded="false" aria-controls="ref-' +
+        item[0] + '">' + item[1] + '</button>';
+    }).join("") + '</div>' + refs.map(function (item) {
+      return '<div hidden class="cook-panel" id="ref-' + item[0] + '">' + item[2] + '</div>';
+    }).join("") + '</div>';
   }
   if (steps.length) {
-    html += '<div class="cooking-progress" role="img" aria-label="Progression : ' +
-      doneCount + " étape(s) terminée(s) sur " + steps.length + '">';
-    steps.forEach(function (st, i) {
-      html += '<span class="cooking-dot' +
-        (session.doneSteps[i] ? " done" : "") +
-        (i === index ? " current" : "") + '">' +
-        (session.doneSteps[i] ? "✓" : (i + 1)) + "</span>";
-    });
-    html += "</div>";
     var step = steps[index];
-    var done = !!session.doneSteps[index];
+    var done = guideDone(session, step);
     html += '<section class="step-card cooking-step' + (done ? " done" : "") + '">' +
-      '<div class="cooking-planned-label">Moment prévu</div>' +
-      '<div class="when">' + esc(step.time) + "</div>";
+      '<div class="cooking-planned-label">' +
+      (step.phase === "preparation" ? "Préparation" : "Cuisson / service") + "</div>";
+    if (step.phase === "cuisson" && step.time)
+      html += '<div class="hint">Repère prévu</div><div class="when">' + esc(step.time) + "</div>";
     if (step.title)
       html += '<div class="step-title">' + esc(step.title) + "</div>";
     html += '<div class="instructions">';
-    String(step.text || "").split("\n").forEach(function (para) {
-      if (para.trim()) html += "<p>" + esc(para) + "</p>";
-    });
+    html += instructionHtml(step.text);
     html += "</div>" +
       '<button class="cooking-done-btn' + (done ? " done" : "") +
       '" id="btn-cooking-done" type="button" aria-pressed="' +
@@ -3476,14 +3489,17 @@ function renderCookingMode(id, sessionResult) {
     /* T06 : étape suivante discrète, moment et intitulé seulement. */
     if (index < steps.length - 1) {
       var next = steps[index + 1];
-      html += '<p class="cooking-next">Ensuite : ' + esc(next.time) +
-        (next.title ? " — " + esc(next.title) : "") + "</p>";
+      var preview = next.title || next.text;
+      html += '<p class="cooking-next">Ensuite · ' +
+        esc((next.time ? next.time + " · " : "") + preview) + "</p>";
     }
     html += '<div class="cooking-nav no-print">' +
       '<button class="btn cooking-nav-btn" id="btn-cooking-prev" type="button"' +
       (index === 0 ? " disabled" : "") + ">‹ Précédent</button>" +
-      '<button class="btn primary cooking-nav-btn" id="btn-cooking-next" type="button"' +
+      '<button class="btn cooking-nav-btn" id="btn-cooking-next" type="button"' +
       (index >= steps.length - 1 ? " disabled" : "") + ">Suivant ›</button></div>";
+    if (step.phase === "preparation" && steps.some(function (st) { return st.phase === "cuisson"; }))
+      html += '<button class="btn cooking-skip-prep" id="btn-cooking-skip-prep" type="button">Préparation déjà réalisée → Cuisson</button>';
     if (index >= steps.length - 1)
       html += '<p class="subtitle cooking-end">Dernière étape. ' +
         "Quand tu as fini, termine la session ci-dessous ou touche " +
@@ -3493,25 +3509,25 @@ function renderCookingMode(id, sessionResult) {
     html += '<div class="card cooking-timeline no-print">' +
       '<button class="btn cooking-timeline-toggle" ' +
       'id="btn-cooking-timeline" type="button" aria-expanded="false" ' +
-      'aria-controls="cooking-timeline-panel">Chronologie complète</button>' +
+      'aria-controls="cooking-timeline-panel">Toutes les étapes · ' + doneCount + '/' + steps.length + ' confirmées</button>' +
       '<div class="cooking-timeline-panel hidden" ' +
       'id="cooking-timeline-panel">';
     steps.forEach(function (st, i) {
       html += '<button class="cooking-timeline-step' +
         (i === index ? " current" : "") +
-        (session.doneSteps[i] ? " done" : "") +
+        (guideDone(session, st) ? " done" : "") +
         '" type="button" data-cooking-step="' + i + '"' +
         (i === index ? ' aria-current="step"' : "") + '>' +
-        '<span class="cooking-timeline-when">' + esc(st.time) + "</span>" +
+        '<span class="cooking-timeline-when">' + esc(st.phase === "preparation" ? "Prépa" : (st.time || "Cuisson")) + "</span>" +
         '<span class="cooking-timeline-title">' +
-        esc(st.title || st.text || "") + "</span>" +
+        esc(st.title || st.text) + "</span>" +
         '<span class="cooking-timeline-state">' +
-        (session.doneSteps[i] ? "✓" : "") + "</span></button>";
+        (guideDone(session, st) ? "✓" : "") + "</span></button>";
     });
     html += "</div></div>";
   } else {
     html += '<div class="card cooking-empty"><p style="margin:0">' +
-      "Aucune chronologie pour cette recette : il n’y a pas d’étape à " +
+      "Aucune consigne renseignée pour cette recette : il n’y a pas d’étape à " +
       "suivre pas à pas. Tu peux revenir à la fiche avec « Quitter » " +
       "et cocher les ingrédients au fur et à mesure.</p></div>";
   }
@@ -3520,7 +3536,7 @@ function renderCookingMode(id, sessionResult) {
     '<button class="btn danger cooking-end-btn" ' +
     'id="btn-cooking-end-session" type="button">' +
     "Terminer la session</button>" +
-    '<p class="hint">Remet coches, étape et chronomètre à zéro. ' +
+    '<p class="hint">Remet coches et progression à zéro. ' +
     "Quitter le mode cuisine, naviguer ou fermer l’application " +
     "conserve au contraire la session pour la reprendre.</p></div>";
   html += '<div class="card cooking-wake no-print">' +
@@ -3543,13 +3559,26 @@ function renderCookingMode(id, sessionResult) {
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
-  startCookingTimerDisplay();
+  var links = document.querySelectorAll(".cook-links button");
+  links.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var opening = button.getAttribute("aria-expanded") !== "true";
+      links.forEach(function (other) {
+        var visible = opening && other === button;
+        other.setAttribute("aria-expanded", String(visible));
+        document.getElementById(other.getAttribute("aria-controls")).hidden = !visible;
+      });
+    });
+  });
   bindGesture(document.getElementById("btn-cooking-quit"), "click",
     function () { exitCookingMode(r.id); });
-  bindGesture(document.getElementById("btn-cooking-timer"), "click",
+  bindGesture(document.getElementById("btn-cooking-skip-prep"), "click",
     function () {
       if (blockCookingActionIfStale(r.id)) return;
-      renderCookingMode(r.id, toggleCookingTimer());
+      var firstCooking = steps.findIndex(function (st) { return st.phase === "cuisson"; });
+      if (firstCooking < 0) return;
+      setGuidedIndex(session, steps, firstCooking);
+      renderCookingMode(r.id, persistCookingSession());
     });
   bindCookingSessionAlerts(function () { renderRecipe(r.id); },
     function (verified) { renderCookingMode(r.id, verified); });
@@ -3568,25 +3597,27 @@ function renderCookingMode(id, sessionResult) {
        Annuler une confirmation reste sur l’étape ; la dernière
        étape ne termine jamais la session. Une seule écriture vérifiée
        sous le verrou existant, pour la coche et la position ensemble. */
-    if (session.doneSteps[index]) {
-      delete session.doneSteps[index];
+    var checks = guideChecks(session, steps[index]);
+    var localIndex = steps[index].localIndex;
+    if (checks[localIndex]) {
+      delete checks[localIndex];
     } else {
-      session.doneSteps[index] = true;
-      if (index < steps.length - 1) session.stepIndex = index + 1;
+      checks[localIndex] = true;
+      if (index < steps.length - 1) setGuidedIndex(session, steps, index + 1);
     }
     renderCookingMode(r.id, persistCookingSession());
   });
   var prevBtn = document.getElementById("btn-cooking-prev");
   if (prevBtn) bindGesture(prevBtn, "click", function () {
     if (blockCookingActionIfStale(r.id)) return;
-    if (session.stepIndex > 0) session.stepIndex -= 1;
+    if (index > 0) setGuidedIndex(session, steps, index - 1);
     renderCookingMode(r.id, persistCookingSession());
   });
   var nextBtn = document.getElementById("btn-cooking-next");
   if (nextBtn) bindGesture(nextBtn, "click", function () {
     if (blockCookingActionIfStale(r.id)) return;
     /* T04 : avancer sans confirmer l’étape courante est libre. */
-    if (session.stepIndex < steps.length - 1) session.stepIndex += 1;
+    if (index < steps.length - 1) setGuidedIndex(session, steps, index + 1);
     renderCookingMode(r.id, persistCookingSession());
   });
   var timelineToggle = document.getElementById("btn-cooking-timeline");
@@ -3601,7 +3632,7 @@ function renderCookingMode(id, sessionResult) {
     app.querySelectorAll("[data-cooking-step]"), function (el) {
       bindGesture(el, "click", function () {
         if (blockCookingActionIfStale(r.id)) return;
-        session.stepIndex = Number(el.getAttribute("data-cooking-step"));
+        setGuidedIndex(session, steps, Number(el.getAttribute("data-cooking-step")));
         renderCookingMode(r.id, persistCookingSession());
       });
     });
@@ -4095,6 +4126,7 @@ function recipeExportPayload(r) {
     recipe: {
       title: r.title,
       subtitle: r.subtitle || "",
+      estimatedTotalMinutes: r.estimatedTotalMinutes == null ? undefined : r.estimatedTotalMinutes,
       categories: recipeCategoryNames(r),
       cookingProgram: r.cookingProgram || null,
       favorite: r.favorite === true,
@@ -4574,7 +4606,7 @@ function prepareRecipeImport(parsed) {
     return fail("La recette est absente ou invalide dans ce fichier. Ton carnet actuel est inchangé.");
   var RECIPE_KEYS = ["id", "title", "subtitle", "ingredients", "preparation", "tiles",
     "timeline", "vigilance", "observations", "categories", "categoryIds", "categoryId", "favorite",
-    "servings", "status", "lastTried", "nextAdjustments", "totalCost", "cookingProgram", "rating"];
+    "servings", "status", "lastTried", "nextAdjustments", "totalCost", "cookingProgram", "rating", "estimatedTotalMinutes"];
   Object.keys(source).forEach(function (k) {
     if (RECIPE_KEYS.indexOf(k) < 0) ignored.push(k);
   });
@@ -4739,6 +4771,7 @@ function prepareRecipeImport(parsed) {
       cookingProgram: enumField(source.cookingProgram, PROGRAM_LABELS, "cookingProgram"),
       rating: (source.rating === undefined ? null : source.rating)
     };
+    if (source.estimatedTotalMinutes != null) recipe.estimatedTotalMinutes = source.estimatedTotalMinutes;
     if (source.id !== undefined)
       warnings.push("L’identifiant du fichier n’est pas repris : un nouvel identifiant unique sera attribué.");
     var duplicate = data.recipes.concat(data.trash.map(function (e) { return e.recipe; }))
@@ -4787,6 +4820,7 @@ function renderImportPreview() {
   recipeCategoryNames(r).forEach(function (name) {
     html += '<span class="chip beige">' + esc(name) + "</span>";
   });
+  html += durationHtml(r);
   if (r.rating) html += '<span class="chip beige">Note : ' +
     ratingStarsText(r.rating) + " " + r.rating + "/5</span>";
   if (r.servings) html += '<span class="chip beige">' + r.servings + " personne(s)</span>";
@@ -5248,6 +5282,11 @@ function renderEditHub(id) {
       renderEditSection("infos");
       return;
     }
+    if (!result.ok && result.error === "total-minutes-invalide") {
+      writeRefused("Indique la durée totale en minutes entières supérieures à zéro, ou laisse le champ vide.");
+      renderEditSection("infos");
+      return;
+    }
     if (!result.ok && result.error === "personnes-invalides") {
       writeRefused("Le nombre de personnes doit être un nombre entier entre 1 et 100, ou rester vide. Ta saisie est conservée.");
       renderEditSection("infos");
@@ -5321,6 +5360,10 @@ function renderEditSection(key) {
     sectionShell(section.name,
       '<label>Titre</label><input type="text" id="f-title" value="' + esc(draft.title) + '" placeholder="Nom de la recette">' +
       '<label>Sous-titre (facultatif)</label><input type="text" id="f-subtitle" value="' + esc(draft.subtitle) + '">' +
+      '<label for="f-duration">Durée totale estimée (facultatif)</label>' +
+      '<input type="text" inputmode="numeric" id="f-duration" aria-describedby="duration-hint" value="' +
+      esc(draft.estimatedTotalMinutes == null ? "" : String(draft.estimatedTotalMinutes)) + '" placeholder="En minutes">' +
+      '<div class="hint" id="duration-hint">Du début de la préparation au service, repos compris. Pour 1 h 10, saisis 70.</div>' +
       '<label>Catégories (facultatif, plusieurs possibles)</label>' +
       '<div class="cat-chips">' + categoryChips + "</div>" +
       '<div class="hint">Touche une catégorie pour l’ajouter ; touche son pavé avec la croix pour la retirer. Retirer une catégorie ne supprime ni la recette ni ses autres catégories.</div>' +
@@ -5367,17 +5410,18 @@ function renderEditSection(key) {
     });
     collectCurrentSection = collectInfos;
     function collectInfos() {
-      var before = JSON.stringify([draft.title, draft.subtitle, draft.categoryIds,
+      var before = JSON.stringify([draft.title, draft.subtitle, String(draft.estimatedTotalMinutes ?? ""), draft.categoryIds,
         draft.servings, draft.totalCost, draft.status, draft.cookingProgram, draft.lastTried, draft.nextAdjustments]);
       draft.title = document.getElementById("f-title").value;
       draft.subtitle = document.getElementById("f-subtitle").value;
+      draft.estimatedTotalMinutes = document.getElementById("f-duration").value.trim();
       draft.servings = document.getElementById("f-servings").value.trim();
       draft.totalCost = document.getElementById("f-total-cost").value.trim();
       draft.status = document.getElementById("f-status").value || null;
       draft.cookingProgram = document.getElementById("f-cooking-program").value || null;
       draft.lastTried = document.getElementById("f-last-tried").value || null;
       draft.nextAdjustments = document.getElementById("f-next-adjustments").value.trim();
-      var after = JSON.stringify([draft.title, draft.subtitle, draft.categoryIds,
+      var after = JSON.stringify([draft.title, draft.subtitle, String(draft.estimatedTotalMinutes ?? ""), draft.categoryIds,
         draft.servings, draft.totalCost, draft.status, draft.cookingProgram, draft.lastTried, draft.nextAdjustments]);
       if (before !== after) draftDirty = true;
     }
@@ -5473,6 +5517,7 @@ function collectTiles(keepEmptyLines) {
 }
 function renderEditTiles(section) {
   sectionShell(section.name,
+    '<p class="hint">Modifier un réglage ne change pas les étapes. Pense à corriger aussi les valeurs et les horaires dans Préparation et Chronologie.</p>' +
     '<div id="tiles">' + draft.tiles.map(tileEditorHtml).join("") + "</div>" +
     '<div class="toolbar"><button class="btn" id="btn-add-tile" type="button">+ Ajouter une tuile</button></div>');
   function redraw(tiles) {
@@ -5572,7 +5617,7 @@ function collectSteps() {
 }
 function renderEditTimeline(section) {
   sectionShell(section.name,
-    '<p class="subtitle">Chaque étape a son moment, son titre et ses instructions. ' +
+    '<p class="subtitle">Indique dans chaque consigne les quantités, le tiroir ou la poêle, le mode, la température et la durée utiles. ' +
     "Le moment peut être une durée, un intervalle ou une condition.</p>" +
     '<div id="steps">' + draft.timeline.map(function (s, idx) {
       return stepEditorHtml(s, idx, draft.timeline.length);
@@ -5643,11 +5688,11 @@ function refreshSwStatus() {
       show({ state: "indisponible", detail: "cache indisponible sur ce navigateur" });
       return;
     }
-    var name = "mes-recettes-air-fryer-v1.1.10";
+    var name = "mes-recettes-air-fryer-v1.2.8";
     return caches.keys().then(function (keys) {
       if (keys.indexOf(name) === -1) return false;
       return caches.open(name).then(function (cache) {
-        return Promise.all([".", "index.html", "app.js?v=1.1.10",
+        return Promise.all([".", "index.html", "app.js?v=1.2.8",
           "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
           "icons/apple-touch-icon.png"].map(function (asset) {
           return cache.match(new URL(asset, reg.scope).href);

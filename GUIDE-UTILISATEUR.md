@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — Guide utilisateur (V1.1.10 candidate)
+# MES RECETTES AIR FRYER — Guide utilisateur (V1.2.8 candidate)
 
 Ton carnet personnel de recettes, sur ton iPhone. Tout reste sur ton
 appareil : aucun compte, aucun serveur. L'application fonctionne aussi
@@ -64,62 +64,61 @@ automatiquement, et indépendante du statut À tester / Testée / Validée.
 
 ## Mode cuisine
 
+Avant la mise à jour, termine si possible ta session puis ferme toutes les
+anciennes fenêtres de l’application et les onglets du carnet. Rouvre depuis
+l’icône habituelle et vérifie la version avant de commencer. Une ancienne
+fenêtre peut faire perdre les coches de préparation. La sauvegarde JSON
+ne contient pas la progression. Ne désinstalle pas l’application.
+
 Sur une fiche, touche **« Mode cuisine »** en haut :
 
-- une seule grande étape à la fois, avec la progression
-  (« Étape 2 sur 7 ») et les réglages de cuisson en résumé ;
-- **« Moment prévu »** indique le moment prévu de l’action dans la
-  recette (par exemple « 09 min ») ;
-- **« ‹ Précédent »** et **« Suivant › »** pour naviguer librement,
-  même sans confirmer l’étape en cours ; **« Chronologie complète »**
-  permet de sauter directement à n’importe quelle étape, et de
-  revenir sur une opération non réalisée ;
-- **« Confirmer : action réalisée »** confirme l'étape et affiche
-  automatiquement la suivante en un geste. À la dernière étape, elle
-  confirme seulement l'action, sans terminer la session.
-  Pour annuler une confirmation, reviens sur l'étape et touche
-  **« ✓ Étape terminée »** : tu restes sur cette étape ;
-  **« Suivant › »** avance toujours sans confirmer ;
-- l’étape suivante est rappelée discrètement sous la carte ;
-- les ingrédients se cochent aussi, sur la fiche, devant chaque ligne,
-  groupes compris ;
-- l'option **maintien de l'écran allumé** garde l'écran éveillé pendant
-  le mode cuisine seulement ; elle se libère dès que tu quittes le mode.
+- L’application commence par les lignes de préparation de ta recette,
+  par exemple préparer la marinade. Chaque ligne renseignée forme une étape. Les lignes vides et les repères horaires sans consigne sont ignorés dans le guide.
+- Elle enchaîne ensuite sur les actions de cuisson et de service
+  déjà inscrites dans la chronologie, sans inventer d’étapes.
+- Une seule grande étape à la fois, avec la phase et la progression.
+  **« Confirmer : action réalisée »** coche l’étape et avance en un geste.
+  À la dernière étape, elle confirme seulement l’action.
+- **« ‹ Précédent »** et **« Suivant › »** permettent de naviguer sans
+  confirmer. **« Toutes les étapes »** permet d’accéder librement à
+  n’importe quelle étape, y compris une action non cochée.
+  Pour annuler une confirmation, reviens sur l’étape et touche
+  **« ✓ Étape terminée »** : tu restes sur cette étape.
+- Si la préparation est déjà faite, **« Préparation déjà réalisée → Cuisson »**
+  permet de passer directement à la cuisson, sans cocher automatiquement.
+- Les ingrédients restent cochables sur la fiche. Le maintien facultatif
+  de l’écran allumé reste disponible en mode cuisine.
 
-### Chronomètre facultatif
+### Les temps de cuisson, sans chronomètre général
 
-**« Démarrer le chronomètre »** lance un temps général écoulé,
-affiché en haut du mode cuisine, distinct du moment prévu de chaque
-étape. **« Pause »** le suspend, **« Reprendre »** le relance. Tu
-peux aussi cuisiner entièrement sans chronomètre.
-
-Le chronomètre est une aide, jamais une contrainte : si une étape
-prévue à 9 minutes n’est pas réalisée alors qu’il affiche 13 minutes,
-rien n’est validé automatiquement, rien n’est bloqué, et aucun
-réglage ni aucune durée n’est recalculé. Tu confirmes chaque action
-quand elle est réellement faite.
+Tu n’as aucun chronomètre à démarrer dans l’application.
+Les moments prévus de la chronologie restent des repères indicatifs,
+pas des délais à respecter. Les réglages saisis, dont les durées et
+températures, sont visibles en résumé et dans **« Réglages »**.
+L’application ne mesure pas la cuisson et n’envoie pas d’alerte :
+utilise les minuteurs de ton Air Fryer ou un minuteur séparé si nécessaire.
+Tu avances quand l’action est réellement réalisée.
 
 ### Session conservée, reprise et fin
 
-Dès l’entrée en mode cuisine, la session (étape en cours, coches et
-chronomètre) est conservée sur l’appareil, séparément de tes
-recettes et de leurs sauvegardes. Quitter le mode, naviguer dans
-l’application, l’interrompre ou la fermer ne l’efface pas : à la
-réouverture, la carte **« Session de cuisine en cours »** sur
-l’accueil ou la fiche te propose **« Reprendre la session »**, avec
-le temps écoulé retrouvé de façon cohérente.
+La session unique conserve séparément la position et les confirmations
+de préparation, de cuisson et les coches d’ingrédients, sans modifier
+le carnet ni ses sauvegardes. Quitter, naviguer ou fermer l’application
+ne l’efface pas : **« Reprendre la session »** permet de continuer
+là où tu en étais. Une ancienne session ouverte sous V1.1.10 reprend
+sa position de cuisson sans attribuer de coches à la préparation.
 
 Une seule session à la fois : commencer le mode cuisine sur une
 autre recette te demande d’abord de confirmer la fin de la session
 en cours, jamais d’écrasement silencieux.
 
 **« Terminer la session »** (dans le mode cuisine ou sur la carte de
-reprise) termine explicitement la session et remet coches, étape et
-chronomètre à zéro, après confirmation. La recette n’est jamais
+reprise) termine explicitement la session et remet coches et progression
+à zéro, après confirmation. La recette n’est jamais
 modifiée par une session.
 
 Si tu modifies, réorganises ou restaures la recette pendant une
-session (ingrédients ou chronologie), l’application le détecte et te
+session (ingrédients, préparation ou chronologie), l’application le détecte et te
 demande de choisir : **« Reprendre, coches remises à zéro »** ou
 **« Terminer la session »** — tes confirmations ne sont jamais
 attribuées à une autre étape ou à un autre ingrédient. Changer le
@@ -262,3 +261,18 @@ recettes vivent uniquement dans le stockage local de l'application sur
 ton iPhone : la sauvegarde JSON exportée dans iCloud est ta protection
 en cas de perte ou de changement d'appareil. Pense à l'exporter
 régulièrement.
+
+## Consulter la recette pendant le guidage
+Touche Ingrédients, Réglages ou Notes pour consulter une seule rubrique à la fois. Touche son nom à nouveau pour la refermer. Fais défiler le contenu dans la rubrique si nécessaire. Le bouton bleu confirme l’action et avance. Précédent et Suivant permettent de consulter une autre étape sans la confirmer.
+
+## Durée totale estimée
+
+Dans Modifier la recette, ouvre Informations générales. Saisis en minutes le temps à prévoir du début de la préparation jusqu’au service, marinade et repos compris. Compte une seule fois les tâches menées en parallèle. Pour 1 h 10, indique 70. Enregistre la recette pour voir la durée sur l’accueil et la fiche. Efface la valeur pour la masquer.
+
+### Consignes et réglages en V1.2.8
+
+La fiche et le mode cuisine affichent ce que tu as écrit. Indique dans chaque étape le tiroir ou la poêle et ce que tu dois faire. Ouvre « Réglages » pour consulter les valeurs sans perdre ta place.
+
+Si tu passes de 200 à 210 °C dans les réglages, corrige aussi le texte des étapes concernées. Garde les températures différentes prévues pour la finition. Si tu modifies une durée, vérifie les horaires de la chronologie. Ces changements restent manuels.
+
+Sur un ancien carnet, vérifie les consignes avant la première cuisson. Une précision ajoutée à l’écran par une version de test peut disparaître si elle ne figurait pas dans ton texte enregistré.
