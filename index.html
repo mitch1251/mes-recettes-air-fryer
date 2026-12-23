@@ -238,7 +238,7 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
   .subtitle{font-size:15px}
 }
 
-/* V1.2.8 — Progression en mode cuisine : préparation et cuisson,
+/* V1.3.0 — Progression en mode cuisine : préparation et cuisson,
    moment prévu distinct, session reprise/terminée,
    chronologie libre. Cibles tactiles d’au moins 44 px, sélecteurs
    qualifiés pour que les styles s’appliquent réellement. */
@@ -267,7 +267,7 @@ button.btn.cooking-session-retry{min-height:44px;padding:10px 14px;margin-top:8p
 #write-protection-notice{position:fixed;z-index:30;top:calc(env(safe-area-inset-top, 0px) + 10px);left:12px;right:12px;max-width:620px;margin:0 auto;box-shadow:0 6px 24px #0002;pointer-events:auto;max-height:45vh;overflow-y:auto;overscroll-behavior:contain}
 #write-protection-dismiss{display:block;min-height:44px;margin:6px 0 0 auto}
 #write-protection-notice[hidden]{display:none!important}
-/* V1.2.8 — commandes de préparation et réglages facultatifs. */
+/* V1.3.0 — commandes de préparation et réglages facultatifs. */
 button.btn.cooking-skip-prep{width:100%;min-height:44px;margin-top:12px;font-size:16px}
 .cook-refs{margin:10px 0;background:white;border-radius:20px;box-shadow:0 3px 14px #33220008}
 .cook-links{display:flex;flex-wrap:wrap;padding:3px;gap:2px}
@@ -279,12 +279,55 @@ button.btn.cooking-skip-prep{width:100%;min-height:44px;margin-top:12px;font-siz
 .cook-panel h2{margin:10px 0 6px;font-size:1rem}
 .cook-panel p{margin:6px 0}
 .estimated-duration{font-size:16px;font-weight:650;color:#385c4c;margin:7px 0;line-height:1.35;overflow-wrap:anywhere}
+@media screen{
+:root{--accent:#0866c8;--bg:#faf7f1;--ink:#28251f;--muted:#6d645a;--shadow:0 3px 14px #49301509,0 0 0 1px #58390009;--radius:21px}
+body{line-height:1.38}button,summary{touch-action:manipulation;cursor:pointer}button,.back{min-height:44px}
+main{padding:16px 18px calc(88px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+main:has(.mast,#settings-back,#btn-cooking-quit,#btn-cooking-mode){padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+main:has(.mast,#settings-back,#btn-cooking-quit,#btn-cooking-mode)+nav{display:none}
+h1{font-size:1.65rem}h2{font-size:1.2rem;margin:20px 0 9px}.card{padding:15px 16px;margin:10px 0 13px}
+.eyebrow,.cooking-planned-label{display:block;color:#796044;font-size:.78rem;text-transform:uppercase;letter-spacing:.1em;font-weight:750;margin:5px 0}
+.mast{display:flex;align-items:center;gap:10px;position:relative;margin-bottom:16px}
+.home-title{font-size:1.8rem;letter-spacing:-.04em;margin:0 auto 0 0}
+.mast>button,.mast summary{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;border-radius:50%;background:#eee9df;color:var(--ink)}
+summary::-webkit-details-marker{display:none}.mast summary{background:var(--accent);color:white}.mast svg{width:24px;height:24px}
+.home-actions{position:absolute;z-index:5;right:0;top:100%;margin-top:5px;background:white;padding:5px;border-radius:17px;box-shadow:0 8px 26px #35241425;display:grid;gap:0;max-width:100%}
+.home-actions button{background:white;border:0;text-align:left;font:inherit;color:#075db6;padding:12px 18px;border-radius:14px}.home-actions button:active{background:#eee9df}
+input.home-search[type=text]{border:1px solid #e6dfd3;border-radius:15px;min-height:46px;padding-left:40px;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23686460' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15L21 21'/%3E%3C/svg%3E") 12px center/20px no-repeat}
+.filter-row{gap:0;margin:12px 0 16px;flex-wrap:wrap}.filter-row .btn{font-size:1rem;background:#ede9e1;flex:1 1 74px;min-height:48px;white-space:normal}
+#filter-all{border-radius:16px 0 0 16px}#filter-fav{border-radius:0 16px 16px 0}
+.filter-row .btn.primary{color:#075db6;background:white;box-shadow:inset 0 0 0 3px #ede9e1;border-radius:16px!important}
+.filter-row .filters-toggle{background:none;color:#075db6;flex:1 1 93px}.filters-chevron{display:none}
+.recipe-card{padding:16px 17px}.recipe-card .title{font-size:1.16rem;letter-spacing:-.02em}
+.heart{width:44px;height:44px;margin:-10px -11px 0 5px}
+.quick,.quick .estimated-duration{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:.94rem}
+.quick{gap:12px;color:var(--muted);margin:10px 0}.quick:empty,.chips:empty{display:none}.quick strong{color:#945300}.quick .estimated-duration{color:var(--ink);margin:0}.quick svg{width:17px;height:17px}
+.chips{gap:6px;margin-top:9px}.chip{font-size:.83rem;border-radius:10px;padding:5px 9px}
+#btn-cooking-mode{width:100%;border-radius:16px;margin:16px 0 4px;min-height:54px;font-size:1.15rem}
+.rating-card{gap:3px;justify-content:space-between;background:none;box-shadow:none;padding:0;margin:8px 0}.rating-star{min-width:44px;min-height:44px;padding:0;width:44px;height:44px;font-size:24px}.rating-star.active{color:#a66100}
+.ingredient-check{min-height:47px;font-size:1rem;padding:9px 0;gap:12px}.ingredient-check .check-box{width:23px;height:23px;border:1.5px solid #9a8b75;border-radius:7px;font-size:16px}
+.bar{display:block;appearance:none;-webkit-appearance:none;height:5px;background:#e6dfd3;width:100%;border:0;border-radius:8px;overflow:hidden;margin:2px 0 12px}.bar::-webkit-progress-bar{background:#e6dfd3}.bar::-webkit-progress-value{background:var(--accent)}
+.cooking-recipe-title{font-size:.96rem}.cooking-step,.cooking-timeline{box-shadow:none;background:none;padding:0;margin:17px 0 6px}
+.cooking-step .instructions{font-size:1.12rem}.task{padding:14px 16px;margin:11px 0;border-radius:20px;background:white}.task.beige{background:var(--beige)}.task.bleu{background:var(--bleu)}.task.vert{background:var(--vert)}
+.task:not(.plain) p:first-child{font-weight:750;font-size:1.14rem}.instructions .task p:first-child{margin-top:0}.instructions .task p:last-child{margin-bottom:0}
+.cooking-step .cooking-done-btn{margin:2px 0 0;font-size:1.12rem}.cooking-next{font-size:.93rem;text-align:center;white-space:normal}
+.cooking-nav{justify-content:space-between;margin:3px 0}.btn.cooking-nav-btn{border:none;flex:none;color:#075db6;padding:8px}
+.cooking-timeline{margin:4px 0}button.btn.cooking-timeline-toggle{background:none;padding:6px;min-height:44px;font-size:1rem}.cooking-timeline-when{max-width:36%}
+.preferences,.org{padding:1px 15px}.preferences .toolbar{margin:0;display:grid;gap:0}
+.preferences .toolbar button.btn,.org summary{display:flex;align-items:center;gap:10px;color:var(--ink);background:none;width:100%;min-height:51px;border-radius:0;text-align:left;font-weight:500;font-size:1rem;padding:10px 0}
+.preferences button+button,.org details+details{border-top:1px solid #eee9df}.preferences svg,.org svg{color:var(--accent);flex:none}.org summary span{margin-left:auto;color:var(--muted)}
+.org summary:after,.preferences .toolbar button:after{content:"›";font-size:22px;color:#786e62}.preferences button:after{margin-left:auto}.org details[open] summary:after{transform:rotate(90deg)}
+.org .card{padding:0;box-shadow:none}.kv{flex-wrap:wrap}.kv .v{min-width:0}.preferences .kv{font-size:.92rem}
+@media(max-width:370px){main{padding-left:12px;padding-right:12px}.home-title{font-size:1.5rem}.filter-row .btn{font-size:.91rem}.mast{gap:6px}}
+}
+
+#add-menu:not([open]) .home-actions{display:none}
 </style>
 </head>
 <body>
 <div id="write-protection-notice" class="notice err" hidden><span id="write-protection-text" role="alert"></span><button id="write-protection-dismiss" type="button" class="small-btn">Fermer le message</button></div>
 <main id="app" aria-live="polite"></main>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Navigation principale"></nav>
-<script src="app.js?v=1.2.8"></script>
+<script src="app.js?v=1.3.0"></script>
 </body>
 </html>

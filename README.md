@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V1.2.8 PWA
+# MES RECETTES AIR FRYER — V1.3.0 PWA
 
 Mon carnet personnel de recettes.
 
@@ -10,8 +10,15 @@ Aucun serveur de données, aucun compte utilisateur : les recettes vivent
 dans le stockage local de l’appareil, et l’application fonctionne hors
 connexion après le premier chargement.
 
-**V1.2.8 — version de test issue de la V1.2.7. Voir BILAN-V1.2.8.md.**
-Fermer toutes les anciennes vues avant la mise à jour. Voir BILAN-V1.2.1.md.
+**V1.3.0 — version officielle du 23 décembre 2026.**
+
+L’accueil, la fiche, le mode cuisine et les réglages ont été réorganisés.
+Le repère initial « 00 min » s’affiche comme « Début de cuisson ».
+Les recettes et le format de sauvegarde JSON 6 sont conservés.
+Pour la mise à jour, conserver une sauvegarde JSON, fermer les anciennes vues
+et rouvrir l’application en ligne depuis l’icône habituelle.
+Vérifier la version dans Réglages.
+
 Le guide ignore les actions vides en conservant les indices des coches.
 Une fiche provisoire ne peut plus renommer la session réelle.
 Mode cuisine : les lignes de préparation déjà enregistrées sont guidées
@@ -34,15 +41,6 @@ sans attente ni repli ; une écriture refusée n’est jamais rejouée.
 C02 : le carnet et jusqu’à deux sauvegardes distinctes sont enregistrés
 ensemble dans une enveloppe interne atomique, avec relecture de vérification.
 Le format public JSON 6 reste identique ; pas de serveur ni de dépendance.
-La V1.1.10 demeure la production.
-
-**Important :** cette candidate n’est pas habilitée pour un carnet réel.
-WORK doit exécuter la contre-recette sur navigateur réel, puis Michel
-valider une PWA de test isolée sur iPhone avant toute publication.
-Les clés historiques ne sont ni modifiées ni supprimées ; la V1.2.1
-réutilise l’emplacement interne de la V1.1.10, sans migration. Pour revenir
-à une ancienne version, il faut exporter le dernier carnet vérifié puis
-le restaurer dans cette version (voir les consignes ci-dessous).
 
 Documents livrés :
 - BILAN-V1.2.1.md et preuves/v1.2.1/ — correctif et contrôles.
@@ -171,6 +169,12 @@ fichiers sans note restent importables, statut « À tester » forcé.
   les modifications et notes postérieures à cette sauvegarde sont perdues.
 
 ## Fonctionnalités conservées au parking
+
+**V1.3.0 — deux anomalies mineures en attente**
+
+- **AF-130-01 — Filtres.** À 320 px avec une catégorie et un statut sélectionnés et le texte agrandi à 135 ou 150 %, le « s » de « Filtres » passe seul à la ligne. Prévoir le retour à la ligne du bouton entier.
+- **AF-130-02 — Clavier physique.** Sur une carte de recette qui a le focus, Entrée ou Espace doit ouvrir la fiche une seule fois sans activer le cœur. Le toucher fonctionne. Déjà présent en V1.2.8.
+
 
 Non réintroduites dans la V1.2.0, par décision de Michel :
 
