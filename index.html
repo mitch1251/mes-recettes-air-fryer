@@ -238,7 +238,7 @@ footer{color:var(--muted);font-size:14px;text-align:center;margin-top:40px}
   .subtitle{font-size:15px}
 }
 
-/* V1.3.0 — Progression en mode cuisine : préparation et cuisson,
+/* V1.4.0 — Progression en mode cuisine : préparation et cuisson,
    moment prévu distinct, session reprise/terminée,
    chronologie libre. Cibles tactiles d’au moins 44 px, sélecteurs
    qualifiés pour que les styles s’appliquent réellement. */
@@ -267,7 +267,7 @@ button.btn.cooking-session-retry{min-height:44px;padding:10px 14px;margin-top:8p
 #write-protection-notice{position:fixed;z-index:30;top:calc(env(safe-area-inset-top, 0px) + 10px);left:12px;right:12px;max-width:620px;margin:0 auto;box-shadow:0 6px 24px #0002;pointer-events:auto;max-height:45vh;overflow-y:auto;overscroll-behavior:contain}
 #write-protection-dismiss{display:block;min-height:44px;margin:6px 0 0 auto}
 #write-protection-notice[hidden]{display:none!important}
-/* V1.3.0 — commandes de préparation et réglages facultatifs. */
+/* V1.4.0 — commandes de préparation et réglages facultatifs. */
 button.btn.cooking-skip-prep{width:100%;min-height:44px;margin-top:12px;font-size:16px}
 .cook-refs{margin:10px 0;background:white;border-radius:20px;box-shadow:0 3px 14px #33220008}
 .cook-links{display:flex;flex-wrap:wrap;padding:3px;gap:2px}
@@ -322,12 +322,73 @@ input.home-search[type=text]{border:1px solid #e6dfd3;border-radius:15px;min-hei
 }
 
 #add-menu:not([open]) .home-actions{display:none}
+@media screen {
+.mast summary,#recipe-options summary { display:grid;place-items:center;min-height:44px;width:44px;border-radius:50%;background:#fff;color:#2d2924;box-shadow:0 1px 5px #0001;font-size:27px;font-weight:700;list-style:none;cursor:pointer }
+.home-time{padding:10px 0 0}.home-time-title{font-size:.92rem;font-weight:650;margin-bottom:8px}.time-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.time-options .btn{font-size:.91rem;padding:8px 3px;min-height:44px;border-radius:12px}
+.category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.category-card{background:white;border:1px solid #e6dfd3;border-radius:17px;text-align:left;color:var(--ink);font:inherit;padding:15px 12px;min-height:85px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;overflow-wrap:anywhere}.category-card strong{font-size:1.04rem;line-height:1.2}.category-card span{font-size:.85rem;color:var(--muted)}.category-card:nth-child(4n+1){background:#f4e8d7}.category-card:nth-child(4n+2){background:#e8eee1}.category-card:nth-child(4n+3){background:#e6edf6}.category-card:nth-child(4n){background:#fff}
+.home-shortcuts{padding:0 14px}.home-shortcuts button{background:none;border:0;width:100%;display:flex;align-items:center;text-align:left;justify-content:space-between;font:inherit;color:var(--ink);padding:12px 0}.home-shortcuts button+button{border-top:1px solid #eee9df}.home-shortcuts button span{font-size:.9rem;color:var(--muted)}
+.top-row{position:relative}#recipe-options{position:relative}#recipe-options:not([open]) .recipe-menu{display:none}.recipe-menu{position:absolute;z-index:10;right:0;top:calc(100% + 6px);width:min(270px,80vw);background:white;box-shadow:0 10px 28px #0002;border-radius:16px;padding:5px 13px}.recipe-menu button.btn{display:block;width:100%;text-align:left;background:none;border:0;border-radius:0;color:var(--ink);font-weight:550;font-size:1rem;padding:12px 0}.recipe-menu button+button{border-top:1px solid #eee9df}.recipe-menu button.danger{color:#8a4438}
+.shopping-cta{width:100%;margin:7px 0 10px;min-height:48px;color:var(--accent);background:white;border:1px solid #dfd7ca}
+main:has(.cook-fixed){padding-bottom:calc(180px + env(safe-area-inset-bottom))!important}
+.cook-fixed{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:640px;z-index:20;background:#fff;border-top:1px solid #e6dfd3;box-shadow:0 -4px 20px #0001;padding:7px 18px calc(11px + env(safe-area-inset-bottom));display:grid;gap:6px}
+.cook-fixed .cooking-nav{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}.cook-fixed .cooking-nav .btn{min-height:44px;font-size:1rem;background:#f6f5f2;flex:1;padding:6px}.cook-fixed .cooking-done-btn{width:100%;margin:0;min-height:54px;border-radius:14px;font-size:1.08rem;background:var(--accent);color:white}.cook-fixed .cooking-done-btn.done{background:var(--vert);color:var(--vert-ink)}
+.edit-fixed{position:sticky;top:0;z-index:4;display:flex;justify-content:space-between;align-items:center;background:var(--bg);padding:8px 0;gap:12px}.edit-fixed .btn{min-height:44px;font-size:1rem;padding:9px 14px}
+main:has(.edit-fixed,#btn-shopping-back){padding-bottom:calc(28px + env(safe-area-inset-bottom))}main:has(.edit-fixed,#btn-shopping-back)+nav{display:none}
+.shopping-remaining{font-weight:750}.shopping-remaining+.card{padding:4px 14px}#btn-shopping-copy{width:100%;min-height:52px}#btn-shopping-fallback-copy{width:100%;background:none;color:var(--accent);min-height:44px}
+@media(max-width:350px){.cook-fixed{padding-left:12px;padding-right:12px}.category-card{padding:12px 10px}.category-card strong{font-size:.95rem}}
+}
+@media screen {
+.shopping-portions{color:var(--muted);font-size:.96rem;margin:5px 0}
+.shopping-families{padding:4px 14px!important}
+.shopping-family{margin:16px 0 2px;color:#62584b;font-size:.92rem;font-weight:750}
+.shopping-family:first-child{margin-top:12px}
+.shopping-family+.ingredient-check{border-top:0}
+.shopping-share{margin-top:17px}
+.shopping-share>summary{display:flex;align-items:center;justify-content:center;min-height:52px;width:100%;list-style:none;text-align:center;cursor:pointer}
+.shopping-share>summary::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 0 4px 12px}
+.shopping-share[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+.shopping-destinations{display:grid;gap:0;padding:2px 15px}
+.shopping-destinations>.btn{background:none;color:var(--ink);border-radius:0;text-align:left;min-height:50px;font-weight:650;font-size:1rem;padding:10px 0}
+.shopping-destinations>.btn+.btn,.shopping-setup{border-top:1px solid #e6dfd3}
+.shopping-destinations>.btn:first-child{color:var(--accent)}
+.shopping-setup>summary{display:flex;align-items:center;min-height:44px;color:var(--accent);font-size:.9rem;font-weight:600;cursor:pointer}
+.shopping-setup p,.shopping-setup ol{font-size:.94rem;line-height:1.55}
+.shopping-setup ol{padding-left:22px}
+.shopping-setup li{margin-bottom:8px}
+}
+@media screen {
+.home-filter-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0 17px}
+.home-filter-row .btn{min-width:0;min-height:44px;background:white;border:1px solid #e6dfd3;border-radius:12px;padding:8px 4px;font-size:.93rem;line-height:1.2;overflow-wrap:anywhere}
+.home-filter-row .btn.selected{color:white;background:var(--accent);border-color:var(--accent)}
+.home-filter-row .filters-toggle{color:var(--accent)}
+.filters-panel .filter-reset{display:block;width:100%;margin-top:14px;min-height:44px}
+.result-heading{margin:8px 0 12px}.result-heading .back{display:inline-flex;align-items:center;min-height:44px;padding:0 6px 0 0}
+.result-heading h2{margin:4px 0 0}.result-heading .hint{margin:5px 0 0}
+.recipe-card{cursor:default;padding:12px 15px 9px}
+.recipe-card-top{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;align-items:start}
+.recipe-card .recipe-open{border:0;background:none;text-align:left;color:var(--ink);font:inherit;font-weight:720;font-size:1.06rem;line-height:1.3;padding:6px 0;min-height:44px;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.recipe-card .heart{margin:0;float:none;align-self:start;width:44px;height:44px}
+.recipe-card .quick{margin:4px 0 8px;gap:7px;font-size:.86rem}
+.recipe-card-footer{border-top:1px solid #eee9df;padding-top:1px}
+.recipe-card .result-shop{margin:0;background:none;color:var(--accent);font-weight:650;font-size:.91rem;min-height:44px;padding:7px 0;display:inline-flex;align-items:center;max-width:100%;text-align:left}
+}
+
+@media screen {
+  .home-filter-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5em),1fr))}
+  .home-filter-row .btn{overflow-wrap:normal;word-break:normal;white-space:normal;padding-inline:5px}
+  .category-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr))}
+  .category-card strong{overflow-wrap:normal;hyphens:auto}
+  @media(max-width:350px){.category-grid{grid-template-columns:1fr}}
+  .edit-fixed{position:fixed;top:auto;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:640px;z-index:20;background:#fff;border-top:1px solid #e6dfd3;box-shadow:0 -4px 20px #0001;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:8px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  .edit-fixed .btn,.edit-fixed .back{min-width:0;width:100%;text-align:center;overflow-wrap:normal;white-space:normal}
+  main:has(.edit-fixed){padding-bottom:calc(max(120px,5em) + env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
 <div id="write-protection-notice" class="notice err" hidden><span id="write-protection-text" role="alert"></span><button id="write-protection-dismiss" type="button" class="small-btn">Fermer le message</button></div>
 <main id="app" aria-live="polite"></main>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Navigation principale"></nav>
-<script src="app.js?v=1.3.0"></script>
+<script src="app.js?v=1.4.2"></script>
 </body>
 </html>
