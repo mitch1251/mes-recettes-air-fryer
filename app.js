@@ -1,5 +1,5 @@
 "use strict";
-/* MES RECETTES AIR FRYER — V1.3.0 PWA — cuisine guidée de la préparation au service, base V1.1.10.
+/* MES RECETTES AIR FRYER — V1.4.0 PWA — cuisine guidée de la préparation au service, base V1.1.10.
    V1.1.7 — candidate corrective C01/C02.
    Verrou natif exclusif sans attente, sans repli. Carnet et historiques
    dans une seule écriture atomique. Format d'échange JSON 6 inchangé.
@@ -136,7 +136,8 @@ var bundleSeen = false;
 var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.3.0 PWA";
+var APP_VERSION = "V1.4.2 PWA";
+var OFFLINE_CACHE_VERSION = "v1.4.2";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 /* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
@@ -837,15 +838,17 @@ function bindGesture(el, type, fn) {
     if (type === "click" && event && event.detail > 0 && sessionGuideButton(el)) {
       var last = lastGuideContact;
       var confirmStep = el.id === "btn-cooking-done";
+      var navigationStep = el.id === "btn-cooking-prev" || el.id === "btn-cooking-next";
       if (last && last.session === cookingSession &&
           performance.now() - last.at < 350 &&
-          (confirmStep || Math.hypot(event.clientX - last.x, event.clientY - last.y) < 32)) {
+          ((confirmStep && last.id === "btn-cooking-done") || (navigationStep && last.id === el.id) ||
+            Math.hypot(event.clientX - last.x, event.clientY - last.y) < 32)) {
         event.preventDefault();
         event.stopPropagation();
         return;
       }
-      lastGuideContact = confirmStep ? {at: performance.now(), x: event.clientX,
-        y: event.clientY, session: cookingSession} : null;
+      lastGuideContact = (confirmStep || navigationStep) ? {at: performance.now(), x: event.clientX,
+        y: event.clientY, session: cookingSession, id: el.id} : null;
     }
     if (!gestureNeedsWriteLock(el, type)) {
       if (type === "click" || type === "change" || type === "input")
@@ -1233,6 +1236,10 @@ var swStatus = { state: "inconnu", detail: "Vérification en cours…" };
 var searchQuery = "";
 var filterFavorites = false;
 var filterCategoryId = "";
+// Un état interne distinct des identifiants importés, non enregistré.
+var UNCATEGORIZED_FILTER = Symbol("sans catégorie");
+var filterMaxMinutes = 0;
+var homeShowAll = false;
 var filterStatus = "";
 /* P14 : panneau des filtres catégorie/statut, fermé par défaut ;
    l’état d’ouverture vit en mémoire et survit aux réaffichages de
@@ -2216,6 +2223,7 @@ function normalizeText(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 function categoryName(id) {
+  if (id === UNCATEGORIZED_FILTER) return "Sans catégorie";
   if (!id) return "";
   for (var i = 0; i < data.categories.length; i++)
     if (data.categories[i].id === id) return data.categories[i].name;
@@ -2224,11 +2232,21 @@ function categoryName(id) {
 function recipeCategoryNames(r) {
   return (r.categoryIds || []).map(categoryName).filter(Boolean);
 }
+function uncategorizedOptionValue() {
+  var key = "__sans_categorie__";
+  while (data.categories.some(function(c) { return c.id === key; })) key += "_";
+  return key;
+}
+function recipeHasCategory(r, id) {
+  if (id === UNCATEGORIZED_FILTER) return !recipeCategoryNames(r).length;
+  return (r.categoryIds || []).indexOf(id) >= 0;
+}
 function visibleRecipes() {
   var q = normalizeText(searchQuery.trim());
   return data.recipes.filter(function (r) {
+    if (filterMaxMinutes && (!validMinutes(r.estimatedTotalMinutes) || r.estimatedTotalMinutes > filterMaxMinutes)) return false;
     if (filterFavorites && !r.favorite) return false;
-    if (filterCategoryId && (r.categoryIds || []).indexOf(filterCategoryId) < 0) return false;
+    if (filterCategoryId && !recipeHasCategory(r, filterCategoryId)) return false;
     if (filterStatus === "sans-statut" && r.status) return false;
     if (filterStatus && filterStatus !== "sans-statut" && r.status !== filterStatus) return false;
     if (!q) return true;
@@ -2757,11 +2775,11 @@ function guidedInstructions(text) {
   }).join("");
 }
 document.addEventListener("click",function(e){
-  var menu=document.getElementById("add-menu");
-  if(menu && menu.open && (!menu.contains(e.target) || e.target.closest("button"))) menu.open=false;
+  var menu=document.getElementById("add-menu") || document.getElementById("recipe-options");
+  if(menu && menu.open && !menu.contains(e.target)) menu.open=false;
 },true);
 document.addEventListener("keydown",function(e){
-  var menu=document.getElementById("add-menu");
+  var menu=document.getElementById("add-menu") || document.getElementById("recipe-options");
   if(menu && menu.open && e.key==="Escape"){menu.open=false;menu.querySelector("summary").focus();}
 });
 
@@ -2772,11 +2790,14 @@ function renderHome() {
   collectCurrentSection = null;
   currentTab = "recettes";
   renderNav();
-  var panelFilterCount = (filterCategoryId ? 1 : 0) + (filterStatus ? 1 : 0);
+  // Une restauration ou relecture peut avoir remplacé les catégories.
+  if (filterCategoryId && filterCategoryId !== UNCATEGORIZED_FILTER && !categoryName(filterCategoryId)) filterCategoryId = "";
+  var unclassifiedOption = uncategorizedOptionValue();
+  var panelFilterCount = (filterStatus ? 1 : 0) + (filterCategoryId ? 1 : 0) + (filterMaxMinutes ? 1 : 0);
+  var showingResults = homeShowAll || !!(searchQuery || filterFavorites || filterCategoryId || filterStatus || filterMaxMinutes);
   var html = '<header class="mast"><h1 class="home-title"><small class="eyebrow">Air Fryer</small>Mes recettes</h1>' +
-    '<button id="open-settings" aria-label="Réglages">'+symbol("gear")+'</button>' +
-    '<details id="add-menu"><summary aria-label="Ajouter une recette">'+symbol("plus")+'</summary><div class="home-actions">' +
-    '<button id="btn-new" type="button">Créer une recette</button>' +
+    '<details id="add-menu"><summary aria-label="Options du carnet">⋯</summary><div class="home-actions">' +
+    '<button id="open-settings" type="button">Réglages</button><button id="btn-new" type="button">Créer une recette</button>' +
     '<button id="btn-import-recipe" type="button">Importer une recette</button></div></details></header>' +
     '<input type="file" id="file-import-recipe" accept=".json,application/json" class="hidden">' +
     noticeHtml() + cookingSessionBannerHtml();
@@ -2784,20 +2805,10 @@ function renderHome() {
     html += '<div class="notice err">' + esc(state.error) + "</div>";
   html += '<label class="hidden" for="search">Rechercher</label>' +
     '<input type="text" id="search" class="home-search" placeholder="Rechercher une recette" value="' + esc(searchQuery) + '">' +
-    '<div class="toolbar filter-row">' +
-    '<button class="btn' + (!filterFavorites ? " primary" : "") + '" id="filter-all">Toutes</button>' +
-    '<button class="btn' + (filterFavorites ? " primary" : "") + '" id="filter-fav">Favoris</button>' +
-    '<button class="btn filters-toggle' + (panelFilterCount ? " has-active" : "") +
-    '" id="filter-toggle" type="button" aria-expanded="' +
-    (filtersPanelOpen ? "true" : "false") + '" aria-controls="filters-panel" aria-label="Filtres' +
-    (panelFilterCount ? " (" + panelFilterCount + " actif" +
-      (panelFilterCount > 1 ? "s" : "") + ")" : "") + '">' +
-    ''+symbol("filters")+'<span>Filtres</span>' +
-    (panelFilterCount
-      ? '<span class="filter-badge" aria-hidden="true">' + panelFilterCount + "</span>" : "") +
-    '<span class="filters-chevron" id="filters-chevron" aria-hidden="true">' +
-    (filtersPanelOpen ? "▴" : "▾") + "</span></button>" +
-    "</div>" +
+    '<div class="home-filter-row">' +
+    '<button class="btn' + (showingResults && !filterFavorites ? ' selected' : '') + '" id="' + (showingResults ? 'filter-all' : 'home-all') + '" type="button" aria-pressed="' + (showingResults && !filterFavorites) + '">Toutes</button>' +
+    '<button class="btn' + (filterFavorites ? ' selected' : '') + '" id="' + (showingResults ? 'filter-fav' : 'home-favorites') + '" type="button" aria-pressed="' + filterFavorites + '">Favoris</button>' +
+    '<button class="btn filters-toggle" id="filter-toggle" type="button" aria-expanded="'+filtersPanelOpen+'" aria-controls="filters-panel">Filtres'+(panelFilterCount?' ('+panelFilterCount+')':'')+' <span id="filters-chevron">'+(filtersPanelOpen?'▴':'▾')+'</span></button></div>' +
     '<div class="filters-panel' + (filtersPanelOpen ? "" : " hidden") +
     '" id="filters-panel">' +
     '<label class="filters-label" for="filter-category">Catégorie</label>' +
@@ -2805,7 +2816,8 @@ function renderHome() {
     '<option value="">Toutes les catégories</option>' +
     data.categories.map(function (c) {
       return '<option value="' + esc(c.id) + '"' + (filterCategoryId === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>";
-    }).join("") + "</select>" +
+    }).join("") + '<option value="' + esc(unclassifiedOption) + '"' +
+    (filterCategoryId === UNCATEGORIZED_FILTER ? " selected" : "") + '>Sans catégorie</option></select>' +
     '<label class="filters-label" for="filter-status">Statut</label>' +
     '<select id="filter-status" aria-label="Statut">' +
     '<option value="">Tous les statuts</option>' +
@@ -2813,33 +2825,52 @@ function renderHome() {
       return '<option value="' + k + '"' + (filterStatus === k ? " selected" : "") + ">" + STATUS_LABELS[k] + "</option>";
     }).join("") +
     '<option value="sans-statut"' + (filterStatus === "sans-statut" ? " selected" : "") + '>Sans statut</option></select>' +
-    "</div>" +
-    ((searchQuery || filterFavorites || filterCategoryId || filterStatus)
-      ? '<div class="filter-reset-row"><button class="btn filter-reset" id="filter-reset">Réinitialiser les filtres</button></div>' : "");
+    '<label class="filters-label" for="filter-duration">Durée totale maximale</label>' +
+    '<select id="filter-duration" aria-label="Durée totale maximale">' +
+    [0,15,30,45,60].map(function(n){return '<option value="'+n+'"'+(filterMaxMinutes===n?' selected':'')+'>'+(n?n+' min maximum':'Sans limite')+'</option>';}).join("")+
+    '</select>'+
+    ((searchQuery || filterFavorites || panelFilterCount) ? '<button class="btn filter-reset" id="filter-reset" type="button">Réinitialiser les filtres</button>' : '')+
+    "</div>";
   var list = visibleRecipes();
+  if (!showingResults) {
+    var eligible = data.recipes.filter(function(r){return !filterMaxMinutes || (validMinutes(r.estimatedTotalMinutes) && r.estimatedTotalMinutes <= filterMaxMinutes);});
+    var unclassifiedCount = eligible.filter(function(r){return recipeHasCategory(r, UNCATEGORIZED_FILTER);}).length;
+    html += '<h2>De quoi as-tu envie ?</h2><div class="category-grid">'+data.categories.filter(function(c){return data.recipes.some(function(r){return (r.categoryIds||[]).indexOf(c.id)>=0;});}).map(function(c){
+      var count=eligible.filter(function(r){return (r.categoryIds||[]).indexOf(c.id)>=0;}).length;
+      return '<button class="category-card" type="button" data-home-category="'+esc(c.id)+'"'+(count?'':' disabled')+'><strong>'+esc(c.name)+'</strong><span>'+count+' recette'+(count===1?'':'s')+' ›</span></button>';
+    }).join("") + (unclassifiedCount ?
+      '<button class="category-card" type="button" data-home-category="'+esc(unclassifiedOption)+'"><strong>Sans catégorie</strong><span>'+
+      unclassifiedCount+' recette'+(unclassifiedCount===1?'':'s')+' ›</span></button>' : '') + '</div>';
+    list=[];
+  } else {
+    html += '<div class="result-heading"><button type="button" class="back" id="home-overview">‹ Catégories</button><h2>'+esc(filterCategoryId?categoryName(filterCategoryId)+(filterFavorites?' · Favoris':''):filterFavorites?'Mes favoris':searchQuery?'Résultats':'Toutes mes recettes')+'</h2><p class="hint">'+list.length+' recette'+(list.length===1?'':'s')+'</p></div>';
+    if(filterMaxMinutes && data.recipes.some(function(r){return !validMinutes(r.estimatedTotalMinutes);})) html+='<p class="hint">Les recettes sans durée renseignée sont exclues par ce filtre.</p>';
+  }
   if (!data.recipes.length)
     html += '<div class="card">Aucune recette pour le moment.<br>Crée ta première recette avec le bouton ci-dessus.</div>';
-  else if (!list.length)
+  else if (showingResults && !list.length)
     html += '<div class="card">Aucune recette ne correspond à cette recherche.<br>Essaie un autre mot ou réinitialise les filtres.</div>';
   list.forEach(function (r) {
-    html += '<div class="card recipe-card" data-open="' + esc(r.id) + '" role="button" tabindex="0">' +
-      '<button class="heart" data-heart="' + esc(r.id) + '" aria-label="Favori">' + (r.favorite ? "♥" : "♡") + "</button>" +
-      '<div class="title">' + esc(r.title) + "</div>";
+    html += '<article class="card recipe-card">' +
+      '<div class="recipe-card-top"><button class="recipe-open title" type="button" data-open="' + esc(r.id) + '">' + esc(r.title) + '</button>' +
+      '<button class="heart" type="button" data-heart="' + esc(r.id) + '" aria-pressed="'+!!r.favorite+'" aria-label="' + (r.favorite?"Retirer des favoris":"Ajouter aux favoris") + '">' + (r.favorite ? "♥" : "♡") + "</button></div>";
     html += '<div class="quick">' + durationHtml(r).replace("Durée totale · Environ ",symbol("clock")+"≈ ") +
       (r.status ? '<span>'+esc(STATUS_LABELS[r.status])+'</span>' : '') +
-      (r.rating ? '<strong>★ '+esc(String(r.rating))+'/5</strong>' : '') + '</div><div class="chips">';
-    if (r.servings) html += '<span class="chip beige">' + r.servings + " personne(s)</span>";
-    r.tiles.forEach(function (t) {
-      html += '<span class="chip ' + esc(t.kind) + '">' + esc(t.title) +
-        (t.temp ? " · " + esc(t.temp) + " °C" : "") + "</span>";
-    });
-    html += "</div></div>";
+      (r.rating ? '<strong>★ '+esc(String(r.rating))+'/5</strong>' : '') +
+      (r.servings ? '<span>'+r.servings+' personne(s)</span>' : '') + '</div>';
+    html += '<div class="recipe-card-footer"><button type="button" class="btn result-shop" data-shop-open="'+esc(r.id)+'">Liste de courses</button></div></article>';
   });
   html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   bindUnsavedBanner();
   bindCookingSessionBanner(renderHome);
   bindGesture(document.getElementById("open-settings"), "click", function(){renderSettings();});
+  function resetOverview(){homeShowAll=false;searchQuery="";filterFavorites=false;filterCategoryId="";filterStatus="";filterMaxMinutes=0;filtersPanelOpen=false;renderHome();window.scrollTo(0,0);}
+  bindGesture(document.getElementById("home-overview"),"click",resetOverview);
+  bindGesture(document.getElementById("home-all"),"click",function(){homeShowAll=true;renderHome();});
+  bindGesture(document.getElementById("home-favorites"),"click",function(){filterFavorites=true;renderHome();});
+  app.querySelectorAll("[data-home-category]").forEach(function(el){bindGesture(el,"click",function(){var selected=el.getAttribute("data-home-category");filterCategoryId=selected===unclassifiedOption?UNCATEGORIZED_FILTER:selected;renderHome();window.scrollTo(0,0);});});
+  bindGesture(document.getElementById("filter-duration"), "change", function(e){filterMaxMinutes=Number(e.target.value)||0;renderHome();});
   var search = document.getElementById("search");
   bindGesture(search, "input", function () {
     searchQuery = search.value;
@@ -2861,17 +2892,17 @@ function renderHome() {
     document.getElementById("filters-chevron").textContent =
       filtersPanelOpen ? "▴" : "▾";
   });
-  bindGesture(document.getElementById("filter-all"), "click", function () { filterFavorites = false; renderHome(); });
+  bindGesture(document.getElementById("filter-all"), "click", function () { filterFavorites = false; homeShowAll=true; renderHome(); });
   bindGesture(document.getElementById("filter-fav"), "click", function () { filterFavorites = true; renderHome(); });
   bindGesture(document.getElementById("filter-category"), "change", function (e) {
-    filterCategoryId = e.target.value; renderHome();
+    filterCategoryId = e.target.value === unclassifiedOption ? UNCATEGORIZED_FILTER : e.target.value; renderHome();
   });
   bindGesture(document.getElementById("filter-status"), "change", function (e) {
     filterStatus = e.target.value; renderHome();
   });
   var reset = document.getElementById("filter-reset");
   if (reset) bindGesture(reset, "click", function () {
-    searchQuery = ""; filterFavorites = false; filterCategoryId = ""; filterStatus = "";
+    searchQuery = ""; filterFavorites = false; filterCategoryId = ""; filterStatus = ""; filterMaxMinutes=0; homeShowAll=false;
     filtersPanelOpen = false; renderHome();
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-open]"), function (el) {
@@ -2886,6 +2917,7 @@ function renderHome() {
       renderHome();
     });
   });
+  app.querySelectorAll("[data-shop-open]").forEach(function(el){bindGesture(el,"click",function(e){e.stopPropagation();renderShoppingList(el.getAttribute("data-shop-open"));});});
   bindGesture(document.getElementById("btn-new"), "click", function () { renderEditHub(null); });
   var recipeFileInput = document.getElementById("file-import-recipe");
   bindGesture(document.getElementById("btn-import-recipe"), "click", function () {
@@ -2964,19 +2996,20 @@ function recipeContentHtml(r, checkableIngredients, ratingHtml) {
         esc(PROGRAM_LABELS[r.cookingProgram] || r.cookingProgram) + "</span>";
     html += "</div>";
   }
-  if (ratingHtml) html += '<button class="cooking-mode-btn no-print" id="btn-cooking-mode" type="button">Mode cuisine ›</button>' + ratingHtml;
+  if (ratingHtml) html += '<button class="cooking-mode-btn no-print" id="btn-cooking-mode" type="button">Mode cuisine</button><button class="btn shopping-cta no-print" id="btn-shopping-list" type="button">Liste de courses</button>' + ratingHtml;
   var perPerson = pricePerPerson(r);
-  if (r.servings || perPerson !== null) {
+  var hasTotalCost = typeof r.totalCost === "number" && isFinite(r.totalCost) && r.totalCost >= 0;
+  if (r.servings || hasTotalCost) {
     html += '<section class="tile vert price-tile"><div class="tile-title">Prix de revient</div>';
     if (r.servings)
       html += '<div class="price-people">Pour ' + r.servings +
         (r.servings === 1 ? " personne" : " personnes") + "</div>";
-    if (perPerson !== null)
+    if (hasTotalCost)
       html += '<div class="price-grid">' +
         '<div class="price-cell"><div class="price-label">Coût total</div>' +
         '<div class="price-amount">' + formatEuro(r.totalCost) + "</div></div>" +
-        '<div class="price-cell"><div class="price-label">Par personne</div>' +
-        '<div class="price-amount">' + formatEuro(perPerson) + "</div></div></div>" +
+        (perPerson !== null ? '<div class="price-cell"><div class="price-label">Par personne</div>' +
+        '<div class="price-amount">' + formatEuro(perPerson) + "</div></div>" : "") + "</div>" +
         '<div class="price-note">Coût estimé</div>';
     html += "</section>";
   }
@@ -3064,19 +3097,16 @@ function renderRecipe(id) {
   var html = '<div class="top-row no-print">' +
     '<button class="back" id="btn-back">‹ Recettes</button>' +
     '<span class="top-actions">' +
-    '<button class="actions-jump" id="btn-actions-top" type="button" ' +
-    'aria-label="Aller aux actions en bas de la recette">Actions ↓</button></span></div>' +
-    noticeHtml() + cookingSessionBannerHtml() +
-    '<div class="eyebrow">Fiche recette</div>' + recipeContentHtml(r, true, ratingSectionHtml(r));
-  html += '<div class="toolbar no-print" id="recipe-actions">' +
-    '<button class="btn primary" id="btn-edit">Modifier la recette</button>' +
-    '<button class="btn" id="btn-shopping-list">Liste de courses</button>' +
+    '<details id="recipe-options"><summary aria-label="Actions de la recette">⋯</summary><div class="recipe-menu">' +
+    '<button class="btn" id="btn-edit">Modifier la recette</button>' +
     '<button class="btn" id="btn-export-recipe">Exporter la recette</button>' +
     '<button class="btn" id="btn-print">Imprimer / PDF</button>' +
     '<button class="btn" id="btn-duplicate">Dupliquer</button>' +
-    '<button class="btn" id="btn-heart">' + (r.favorite ? "♥ Favorite" : "♡ Ajouter aux favoris") + "</button>" +
-    '<button class="btn danger" id="btn-trash">Placer dans la corbeille</button></div>' +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+    '<button class="btn" id="btn-heart">' + (r.favorite ? "Retirer des favoris" : "Ajouter aux favoris") + '</button>' +
+    '<button class="btn danger" id="btn-trash">Placer dans la corbeille</button></div></details></span></div>' +
+    noticeHtml() + cookingSessionBannerHtml() +
+    '<div class="eyebrow">Fiche recette</div>' + recipeContentHtml(r, false, ratingSectionHtml(r));
+  html +=     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
@@ -3199,40 +3229,62 @@ function renderRecipe(id) {
   });
 }
 
-/* ---------- Lot 6 : G01 liste de courses ----------
-   Générée depuis les ingrédients de cette recette uniquement,
-   quantités libres et groupes conservés tels quels. Grandes cases,
-   coches de session uniquement, recette originale et carnet jamais
-   modifiés. Copie des seuls achats restants (non cochés), groupes
-   repris quand il y reste un article. Aucun stock, aucun catalogue,
-   aucun regroupement de recettes, aucun recalcul. */
+/* ---------- Liste de courses — familles de rayons, partage local ----------
+   Classement indicatif sans modifier les ingrédients ni leurs quantités.
+   L'index original identifie chaque case, y compris les doublons. */
+var SHOPPING_FAMILIES = ["Fruits et légumes", "Viandes et volailles",
+  "Poissons et fruits de mer", "Produits frais et œufs", "Boulangerie",
+  "Épicerie", "Surgelés", "Boissons", "Autres / À classer"];
+function shoppingFamily(line) {
+  var t = String(line || "").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae");
+  // Les unités de mesure ne sont pas des ingrédients (« cuillère à café »).
+  t = t.replace(/\b(?:cuilleres?|c\.)\s*(?:a|à)\s*(?:cafe|soupe)\b/g, " ");
+  // Les formes congelées priment ; beurre demi-sel reste un produit frais.
+  if (/\b(congeles?|congelees?|surgeles?|surgelees?)\b/.test(t)) return 6;
+  if (/\bbeurre\s+demi[ -]sel\b/.test(t)) return 3;
+  if (/\b(en poudre|en conserve|en boite|deshydrates?|seches?|huile|huiles|vinaigre|moutarde|paprika|epices?|herbes de provence|sel|poivre|farine|sucre|miel|riz|pates|semoule|quinoa|sauce|bouillon|levure|chapelure|cafe|chocolat|cacao|lentilles?|pois chiches|confiture|flocons|amandes?|noisettes?)\b/.test(t)) return 5;
+  if (/\b(oeufs?|lait|creme|beurre|fromages?|cheddar|emmental|mozzarella|parmesan|yaourts?|ricotta|feta|skyr|mascarpone)\b/.test(t)) return 3;
+  if (/\b(poulets?|pilons?|dinde|porc|boeufs?|veau|agneau|canard|viandes?|steaks?|rots?|rotis?|jambon|lardons?|bacon|saucisses?|poitrine fumee|filet mignon|merguez)\b/.test(t)) return 1;
+  if (/\b(cabillaud|saumon|thon|truite|poissons?|colin|merlu|dorade|crevettes?|moules?|calamars?|sardines?|lieu noir|fruits de mer|maquereaux?)\b/.test(t)) return 2;
+  if (/\b(vin|biere|cidre|jus d.orange|jus de fruits|eau minerale|boisson)\b/.test(t)) return 7;
+  if (/\b(pains?|baguettes?|brioche|croissants?|pitas?|wraps?)\b/.test(t)) return 4;
+  if (/\b(courgettes?|tomates?|oignons?|echalotes?|ail|carottes?|pommes?|poires?|oranges?|citrons?|bananes?|avocats?|salades?|laitues?|poireaux?|choux?|champignons?|aubergines?|poivrons?|brocolis?|epinards?|concombres?|radis|haricots verts|persil|ciboulette|basilic|coriandre|herbes aromatiques|fruits?|legumes?)\b/.test(t)) return 0;
+  return 8;
+}
 function shoppingItems(r) {
   return (r.ingredients || []).map(function (line, index) {
-    return { index: index, line: line, group: ingredientGroupName(line) };
-  }).filter(function (item) { return !item.group; });
+    return { index: index, line: line, group: ingredientGroupName(line),
+      family: shoppingFamily(line) };
+  }).filter(function (item) { return !item.group && String(item.line).trim(); })
+    .sort(function(a,b){return a.family-b.family || a.index-b.index;});
+}
+function shoppingRemainingItems(r, checked) {
+  return shoppingItems(r).filter(function(item){return !checked || !checked[item.index];});
 }
 function shoppingRemainingText(r, checked) {
-  var lines = ["Liste de courses — " + r.title, ""];
-  var currentGroup = null;
-  var groupPrinted = false;
-  var remaining = 0;
-  (r.ingredients || []).forEach(function (line, index) {
-    var group = ingredientGroupName(line);
-    if (group) {
-      currentGroup = group;
-      groupPrinted = false;
-      return;
+  var items = shoppingRemainingItems(r, checked);
+  if (!items.length) return "";
+  var lines = ["Liste de courses — " + r.title];
+  if (r.servings) lines.push(r.servings + (r.servings === 1 ? " personne" : " personnes"));
+  var lastFamily = -1;
+  items.forEach(function (item) {
+    if (item.family !== lastFamily) {
+      lines.push("", SHOPPING_FAMILIES[item.family]);
+      lastFamily = item.family;
     }
-    if (checked && checked[index]) return;
-    if (currentGroup && !groupPrinted) {
-      if (remaining) lines.push("");
-      lines.push(currentGroup);
-      groupPrinted = true;
-    }
-    lines.push("- " + line);
-    remaining += 1;
+    lines.push(item.line);
   });
-  return remaining ? lines.join("\n") : "";
+  return lines.join("\n");
+}
+// L'URL est locale à Raccourcis, pas une requête vers un serveur.
+// La note accompagne chaque rappel ; les rayons sont gérés par Apple.
+function shoppingRemindersURL(r, checked) {
+  var items = shoppingRemainingItems(r, checked);
+  if (!items.length) return "";
+  var payload = {recette:r.title, articles:items.map(function(item){return item.line;})};
+  return "shortcuts://run-shortcut?name=Courses%20Air%20Fryer&input=text&text=" +
+    encodeURIComponent(JSON.stringify(payload));
 }
 function copyShoppingRemaining(r) {
   var session = ensureShoppingSession(r.id);
@@ -3305,15 +3357,18 @@ function renderShoppingList(id) {
     html += '<div class="card"><p style="margin:0">Aucun ingrédient ' +
       "dans cette recette : la liste de courses est vide.</p></div>";
   } else {
-    html += '<p class="shopping-remaining" id="shopping-remaining">' +
+    html += (r.servings ? '<p class="shopping-portions">' + esc(String(r.servings)) +
+      (r.servings === 1 ? " personne" : " personnes") + '</p>' : '') +
+      '<p class="hint">Coche uniquement ce que tu as déjà à la maison. Les ingrédients non cochés seront envoyés vers ta liste d’achats.</p><p class="shopping-remaining" id="shopping-remaining">' +
       remaining + (remaining === 1 ? " achat restant" : " achats restants") +
       " sur " + items.length + ".</p>" +
-      '<div class="card">';
-    (r.ingredients || []).forEach(function (line, index) {
-      var group = ingredientGroupName(line);
-      if (group) {
-        html += '<h3 class="ingredient-group">' + esc(group) + "</h3>";
-        return;
+      '<div class="card shopping-families">';
+    var currentFamily = -1;
+    items.forEach(function (item) {
+      var line = item.line, index = item.index;
+      if (item.family !== currentFamily) {
+        html += '<h3 class="ingredient-group shopping-family">' + esc(SHOPPING_FAMILIES[item.family]) + "</h3>";
+        currentFamily = item.family;
       }
       var checked = !!shoppingSession.checked[index];
       html += '<button class="ingredient-check' + (checked ? " done" : "") +
@@ -3325,15 +3380,30 @@ function renderShoppingList(id) {
         esc(line) + "</span></button>";
     });
     html += "</div>" +
-      '<div class="toolbar no-print">' +
-      '<button class="btn primary" id="btn-shopping-copy" type="button">' +
-      "Copier les achats restants</button></div>" +
+      '<details class="shopping-share no-print" id="shopping-share">' +
+      '<summary class="btn primary" id="btn-shopping-menu">Partager mes courses</summary>' +
+      '<div class="card shopping-destinations">' +
+      '<button class="btn" id="btn-shopping-reminders" type="button">Rappels Apple</button>' +
+      '<button class="btn" id="btn-shopping-copy" type="button">Notes / autres apps</button>' +
+      '<button class="btn" id="btn-shopping-fallback-copy" type="button">Copier la liste</button>' +
+      '<details class="shopping-setup"><summary>Cocher les achats dans Notes</summary>' +
+      '<p>Le partage vers Notes transmet du texte. Pour créer de vraies cases à cocher, copie la liste dans une note, sélectionne les lignes d’achats rayon par rayon, puis utilise le bouton Liste de tâches de Notes.</p>' +
+      '<p>Dans Réglages de l’iPhone &gt; Apps &gt; Notes &gt; Trier les éléments cochés, choisis Automatiquement : ils descendent en bas de leur liste. Pour une liste déjà prête à cocher, préfère Rappels.</p></details>' +
+      '<details class="shopping-setup"><summary>Configurer Rappels (une seule fois)</summary>' +
+      '<p>La liste « Courses Air Fryer » permet de cocher chaque achat séparément dans Rappels.</p>' +
+      '<ol><li>Dans Rappels, crée une liste « Courses Air Fryer », de type Courses si proposé.</li>' +
+      '<li>Dans Raccourcis, crée un raccourci nommé exactement « Courses Air Fryer ».</li>' +
+      '<li>Ajoute « Obtenir le dictionnaire à partir de l’entrée » (entrée du raccourci).</li>' +
+      '<li>Ajoute deux actions « Obtenir la valeur du dictionnaire », avec ce même dictionnaire : une pour la clé recette, une pour la clé articles.</li>' +
+      '<li>Ajoute « Répéter avec chaque élément » de la valeur articles.</li>' +
+      '<li>Dans la répétition, ajoute « Ajouter un nouveau rappel » : titre = élément répété, liste = Courses Air Fryer, notes = valeur recette (dans les options de l’action).</li></ol>' +
+      '<p>Au premier envoi, autorise l’accès à Rappels si demandé. Chaque envoi ajoute de nouveaux rappels : évite de relancer inutilement.</p>' +
+      '</details></div></details>' +
       '<p class="shopping-copy-status" id="shopping-copy-status" ' +
       'aria-live="polite"></p>' +
       '<textarea class="hidden" id="shopping-copy-fallback" readonly ' +
       'aria-label="Liste des achats restants à copier"></textarea>' +
-      '<p class="hint">Cocher ne modifie ni la recette ni le carnet : ' +
-      "les coches vivent pendant cette session seulement.</p>";
+      '<p class="hint">Rayons indicatifs. Les coches de cette liste sont temporaires ; elles ne modifient pas la recette.</p>';
   }
   html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
@@ -3386,11 +3456,36 @@ function renderShoppingList(id) {
     });
   var copyBtn = document.getElementById("btn-shopping-copy");
   if (copyBtn) bindGesture(copyBtn, "click", function () {
-    copyShoppingRemaining(r);
+    var text = shoppingRemainingText(r, ensureShoppingSession(r.id).checked);
+    if (!text) { copyShoppingRemaining(r); return; }
+    if (typeof navigator.share === "function") {
+      try {
+        navigator.share({title:"Liste de courses — "+r.title,text:text}).catch(function(err){
+          if(err && err.name==="AbortError") return;
+          var status=document.getElementById("shopping-copy-status");
+          if(status) status.textContent="Partage indisponible. Utilise Copier.";
+        });
+      } catch(e) { copyShoppingRemaining(r); }
+    } else copyShoppingRemaining(r);
+  });
+  bindGesture(document.getElementById("btn-shopping-fallback-copy"),"click",function(){copyShoppingRemaining(r);});
+  var lastRemindersSend = 0;
+  bindGesture(document.getElementById("btn-shopping-reminders"),"click",function(){
+    var url = shoppingRemindersURL(r, ensureShoppingSession(r.id).checked);
+    var status = document.getElementById("shopping-copy-status");
+    if (!url) {
+      if(status) status.textContent = "Tout est coché : aucun achat restant à transmettre.";
+      return;
+    }
+    if (Date.now() - lastRemindersSend < 1500) return;
+    lastRemindersSend = Date.now();
+    if (status) status.textContent = "Vérifie les achats dans Rappels. Si le raccourci est absent, configure-le une fois.";
+    try { window.location.href = url; }
+    catch (e) { if(status) status.textContent = "Ouverture de Raccourcis indisponible sur cet appareil."; }
   });
 }
 
-/* ---------- Mode cuisine : V1.3.0 ---------- 
+/* ---------- Mode cuisine : V1.4.0 ---------- 
    Préparation puis chronologie existante. Navigation libre,
    confirmation manuelle décochable, repères prévus, aucun
    chronomètre général, session conservée et fin explicite. */
@@ -3498,6 +3593,7 @@ function renderCookingMode(id, sessionResult) {
       return '<div hidden class="cook-panel" id="ref-' + item[0] + '">' + item[2] + '</div>';
     }).join("") + '</div>';
   }
+  var fixedControls = "";
   if (steps.length) {
     var step = steps[index];
     var done = guideDone(session, step);
@@ -3508,17 +3604,17 @@ function renderCookingMode(id, sessionResult) {
       html += '<div class="step-title">' + esc(step.title) + "</div>";
     html += '<div class="instructions">';
     html += guidedInstructions(step.text);
-    html += "</div>" +
-      '<button class="cooking-done-btn' + (done ? " done" : "") +
+    html += "</div></section>";
+    var doneControl = '<button class="cooking-done-btn' + (done ? " done" : "") +
       '" id="btn-cooking-done" type="button" aria-pressed="' +
       (done ? "true" : "false") + '">' +
       (done ? "✓ Étape terminée" : (index < steps.length - 1 ? "✓ Confirmer et continuer" : "Confirmer la dernière étape")) +
-      "</button>" +
-      (done
+      "</button>";
+    var doneHint = (done
         ? '<p class="hint cooking-done-hint">Confirmée par toi. ' +
           "Touche à nouveau pour annuler la confirmation.</p>"
-        : "") +
-      "</section>";
+        : "");
+    html += doneHint;
     /* T06 : étape suivante discrète, moment et intitulé seulement. */
     if (index < steps.length - 1) {
       var next = steps[index + 1];
@@ -3526,11 +3622,11 @@ function renderCookingMode(id, sessionResult) {
       html += '<p class="cooking-next">Ensuite · ' +
         esc((next.time ? timeLabel(next.time) + " · " : "") + preview) + "</p>";
     }
-    html += '<div class="cooking-nav no-print">' +
+    fixedControls = '<div class="cook-fixed no-print"><div class="cooking-nav">' +
       '<button class="btn cooking-nav-btn" id="btn-cooking-prev" type="button"' +
       (index === 0 ? " disabled" : "") + ">‹ Précédent</button>" +
       '<button class="btn cooking-nav-btn" id="btn-cooking-next" type="button"' +
-      (index >= steps.length - 1 ? " disabled" : "") + ">Suivant ›</button></div>";
+      (index >= steps.length - 1 ? " disabled" : "") + ">Voir la suite ›</button></div>" + doneControl + "</div>";
     if (step.phase === "preparation" && steps.some(function (st) { return st.phase === "cuisson"; }))
       html += '<button class="btn cooking-skip-prep" id="btn-cooking-skip-prep" type="button">Préparation déjà réalisée → Cuisson</button>';
     if (index >= steps.length - 1)
@@ -3561,8 +3657,7 @@ function renderCookingMode(id, sessionResult) {
   } else {
     html += '<div class="card cooking-empty"><p style="margin:0">' +
       "Aucune consigne renseignée pour cette recette : il n’y a pas d’étape à " +
-      "suivre pas à pas. Tu peux revenir à la fiche avec « Quitter » " +
-      "et cocher les ingrédients au fur et à mesure.</p></div>";
+      "suivre pas à pas. Reviens à la fiche avec « Quitter » pour consulter la recette.</p></div>";
   }
   /* T08 : fin et remise à zéro explicites, confirmées. */
   html += '<div class="card cooking-session-end no-print">' +
@@ -3587,7 +3682,7 @@ function renderCookingMode(id, sessionResult) {
   else
     html += '<p class="hint">Optionnel, uniquement pendant le mode ' +
       "cuisine : l’écran reste allumé jusqu’à la sortie du mode.</p>";
-  html += "</div>" +
+  html += "</div>" + fixedControls +
     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
@@ -3921,8 +4016,7 @@ function renderSettings() {
     '<h2>Organisation</h2><div class="card org"><details><summary>'+symbol("tag")+'Catégories <span>'+data.categories.length+'</span></summary>' +
     '<div class="card">' +
     data.categories.map(function (c) {
-      var count = data.recipes.filter(function (r) { return (r.categoryIds || []).indexOf(c.id) >= 0; }).length +
-        data.trash.filter(function (e) { return (e.recipe.categoryIds || []).indexOf(c.id) >= 0; }).length;
+      var count = data.recipes.filter(function (r) { return (r.categoryIds || []).indexOf(c.id) >= 0; }).length;
       return '<div class="category-row"><span class="category-main">' +
         '<span class="category-name">' + esc(c.name) + "</span>" +
         '<span class="category-count">' + count + (count === 1 ? " recette" : " recettes") + "</span></span>" +
@@ -3952,7 +4046,7 @@ function renderSettings() {
     '</details></div><h2>Application</h2>' +
     '<div class="card">' +
     '<div class="kv"><span>Version</span><span class="v">MES RECETTES AIR FRYER — ' + APP_VERSION + "</span></div>" +
-    '<div class="kv"><span>Hors connexion</span><span class="v">' + esc(swStatus.detail) + "</span></div>" +
+    '<div class="kv"><span>Hors connexion</span><span class="v" id="offline-status" role="status">Vérification en cours…</span></div>' +
     '<div class="kv"><span>Stockage</span><span class="v">local, sur cet appareil</span></div>' +
     "</div>" +
     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
@@ -4098,6 +4192,8 @@ function renderSettings() {
     });
   bindSafetyPrevious("btn-", renderSettings, safetySnapshot);
   bindRawSafetyExport(safetySnapshot, renderSettings);
+  // M3 : contrôle frais à chaque affichage des Réglages, sans toucher à la saisie.
+  refreshSwStatus();
 }
 
 /* ---------- Export / restauration JSON (W03, W04) ---------- */
@@ -5228,7 +5324,7 @@ function renderEditHub(id) {
     draftObsolete = false;
   }
   renderNav();
-  var html = '<button class="back" id="btn-cancel">‹ Annuler</button>' +
+  var html = '<div class="edit-fixed no-print"><button class="back" id="btn-cancel">Annuler</button><button class="btn primary" id="btn-save">Enregistrer</button></div>' +
     "<h1>" + (draftIsNew ? "Nouvelle recette" : "Modifier la recette") + "</h1>" + noticeHtml() +
     draftObsoleteHtml() +
     '<p class="subtitle">Choisis une rubrique : tes modifications des autres rubriques sont conservées.</p>';
@@ -5238,10 +5334,7 @@ function renderEditHub(id) {
       '<span class="summary">' + esc(sectionSummary(s.key)) + "</span></span>" +
       '<span class="chevron">›</span></button>';
   });
-  html += '<div class="toolbar">' +
-    '<button class="btn primary" id="btn-save">Enregistrer la recette</button>' +
-    '<button class="btn" id="btn-cancel2">Annuler</button></div>' +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   Array.prototype.forEach.call(app.querySelectorAll("[data-section]"), function (el) {
@@ -5707,10 +5800,14 @@ function refreshSwStatus() {
   var generation = ++swStatusGeneration;
   function show(value) {
     if (generation !== swStatusGeneration) return;
-    if (swStatus.state === value.state && swStatus.detail === value.detail) return;
     swStatus = value;
-    if (currentTab === "reglages" && state.status !== "corrupt") renderSettings();
+    // Ne jamais reconstruire les Réglages pour un simple diagnostic asynchrone :
+    // préserver le formulaire, le défilement et les gestes déjà engagés.
+    var statusEl = document.getElementById("offline-status");
+    if (currentTab === "reglages" && state.status !== "corrupt" && statusEl &&
+        statusEl.textContent !== value.detail) statusEl.textContent = value.detail;
   }
+  show({ state: "inconnu", detail: "Vérification en cours…" });
   if (!("serviceWorker" in navigator)) {
     show({ state: "indisponible", detail: "non disponible sur ce navigateur" });
     return;
@@ -5724,11 +5821,11 @@ function refreshSwStatus() {
       show({ state: "indisponible", detail: "cache indisponible sur ce navigateur" });
       return;
     }
-    var name = "mes-recettes-air-fryer-v1.3.0";
+    var name = "mes-recettes-air-fryer-" + OFFLINE_CACHE_VERSION;
     return caches.keys().then(function (keys) {
       if (keys.indexOf(name) === -1) return false;
       return caches.open(name).then(function (cache) {
-        return Promise.all([".", "index.html", "app.js?v=1.3.0",
+        return Promise.all([".", "index.html", "app.js?v=" + OFFLINE_CACHE_VERSION.slice(1),
           "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
           "icons/apple-touch-icon.png"].map(function (asset) {
           return cache.match(new URL(asset, reg.scope).href);
@@ -5736,7 +5833,7 @@ function refreshSwStatus() {
       });
     }).then(function (ready) {
       show(ready ? { state: "disponible", detail: "disponible" } :
-        { state: "en-cours", detail: "en préparation, pas encore disponible" });
+        { state: "en-cours", detail: "cache incomplet — non disponible" });
     });
   }).catch(function () {
     show({ state: "indisponible", detail: "non vérifié (erreur de vérification du cache)" });

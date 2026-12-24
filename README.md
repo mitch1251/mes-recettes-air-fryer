@@ -1,4 +1,4 @@
-# MES RECETTES AIR FRYER — V1.3.0 PWA
+# MES RECETTES AIR FRYER — V1.4.2 PWA
 
 Mon carnet personnel de recettes.
 
@@ -10,7 +10,12 @@ Aucun serveur de données, aucun compte utilisateur : les recettes vivent
 dans le stockage local de l’appareil, et l’application fonctionne hors
 connexion après le premier chargement.
 
-**V1.3.0 — version officielle du 23 décembre 2026.**
+**V1.4.2 — version officielle validée par Michel le 24 décembre 2026.**
+
+Refonte ergonomique V1.4.0 et correctifs V1.4.1–V1.4.2 validés sur iPhone.
+Accueil par catégories, mode cuisine à commandes fixes, liste de courses et partage vers Rappels via le raccourci dédié. Diagnostic hors connexion revérifié à chaque ouverture des Réglages. Le format 6 et les clés de stockage existantes sont conservés.
+
+**Historique : V1.3.0 — version officielle du 23 décembre 2026.**
 
 L’accueil, la fiche, le mode cuisine et les réglages ont été réorganisés.
 Le repère initial « 00 min » s’affiche comme « Début de cuisson ».
