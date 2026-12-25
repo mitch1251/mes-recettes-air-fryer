@@ -1,16 +1,16 @@
 "use strict";
-/* Service worker — MES RECETTES AIR FRYER V1.4.2 PWA
+/* Service worker — MES RECETTES AIR FRYER V1.4.7 PWA
    Hors connexion après le premier chargement.
    Cloisonnement (W08) : préfixe de cache propre à cette application ;
    le nettoyage ne supprime que les anciennes versions de SES caches,
    jamais ceux d’autres applications hébergées sur la même origine.
    Les recettes vivent dans le stockage local, jamais dans ce cache. */
 var CACHE_PREFIX = "mes-recettes-air-fryer-";
-var CACHE = CACHE_PREFIX + "v1.4.2";
+var CACHE = CACHE_PREFIX + "v1.4.7";
 var ASSETS = [
   ".",
   "index.html",
-  "app.js?v=1.4.2",
+  "app.js?v=1.4.7",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/icon-512.png",
