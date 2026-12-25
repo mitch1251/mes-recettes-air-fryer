@@ -383,12 +383,66 @@ main:has(.edit-fixed,#btn-shopping-back){padding-bottom:calc(28px + env(safe-are
   .edit-fixed .btn,.edit-fixed .back{min-width:0;width:100%;text-align:center;overflow-wrap:normal;white-space:normal}
   main:has(.edit-fixed){padding-bottom:calc(max(120px,5em) + env(safe-area-inset-bottom))}
 }
+@media screen {
+  .home-search-wrap{position:relative;width:100%;min-width:0}
+  .home-search-wrap input.home-search[type=text]{width:100%;padding-right:52px}
+  .search-clear{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:#635f57}
+  .search-clear span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e8e5de;font-family:Arial,sans-serif;font-size:20px;line-height:1;font-weight:600}
+  .search-clear:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:12px}
+  .search-clear:active span{background:#d7d2c8}
+}
+
+/* V1.4.5 — accueil seulement ; palette et pictogrammes de la maquette validée. */
+@media screen {
+  body:has(.home-mast){background:#faf7f0}
+  .home-mast{align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:22px}
+  .home-mast .home-title-group{min-width:0}
+  .home-mast .home-title{font-size:1.82rem;font-weight:750;line-height:1.15;letter-spacing:-.042em;margin:0}
+  .home-mast .eyebrow{font-size:.6875rem;letter-spacing:2px;color:#846a48;font-weight:650;margin:0 0 5px}
+  .home-total{font-size:.8125rem;color:#736c5c;margin:7px 0 0}
+  .home-mast summary{border:1px solid #e8dfd1;border-radius:15px;box-shadow:0 3px 8px #4d3e1f09}
+  .home-search-wrap input.home-search[type=text]{min-height:49px;border-color:#e1dacd;font-size:1rem}
+  .home-search-wrap input.home-search::placeholder{color:#817968}
+  .home-search-wrap input.home-search:focus-visible{outline:2px solid #5b7a66;outline-offset:2px}
+  .home-filter-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:13px 0 25px}
+  .home-segment{display:flex;flex:1 1 10em;min-width:0;background:#eee9de;border-radius:13px;padding:3px}
+  .home-filter-row .home-segment .btn{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;background:transparent;border:0;border-radius:10px;padding:6px 5px;font-weight:600;font-size:.875rem;color:#292821}
+  .home-filter-row .home-segment .btn.selected{background:#fff;box-shadow:0 1px 5px #312c2011;color:#345a47}
+  .home-filter-row .filters-toggle{display:flex;flex:0 0 auto;align-items:center;justify-content:center;gap:5px;min-height:50px;border:1px solid #e1dacd;border-radius:13px;background:#fff;padding:0 10px;color:#3e6451;font-size:.875rem;font-weight:650}
+  .home-filter-row svg{width:17px;height:17px;flex:none}
+  .home-mast ~ h2{font-size:1.3125rem;letter-spacing:-.4px;margin:26px 0 14px;line-height:1.25;font-weight:720}
+  .home-mast ~ .category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .home-mast ~ .category-grid .category-card{--tile:#eadce9;--tile-border:#dfcddd;--icon-bg:#f7eef6;--icon:#805773;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;min-width:0;min-height:118px;padding:10px 12px 10px;border:1px solid var(--tile-border);background:var(--tile);border-radius:17px;gap:5px;color:#292821}
+  .home-mast ~ .category-grid .category-poultry{--tile:#f3e1c5;--tile-border:#e9d1ac;--icon-bg:#fcf2e3;--icon:#915923}
+  .home-mast ~ .category-grid .category-fish,.home-mast ~ .category-grid .category-veg{--tile:#dcebd8;--tile-border:#ccdcca;--icon-bg:#eff6eb;--icon:#386a46}
+  .home-mast ~ .category-grid .category-meal,.home-mast ~ .category-grid .category-side{--tile:#dbe8f5;--tile-border:#cddced;--icon-bg:#eff5fb;--icon:#3e6689}
+  .home-mast ~ .category-grid .category-meat{--tile:#f0dfd7;--tile-border:#e5cfc4;--icon-bg:#faf0eb;--icon:#935447}
+  .home-mast ~ .category-grid .category-dessert{--tile:#f2e5cb;--tile-border:#e6d5b5;--icon-bg:#fcf4e4;--icon:#85612e}
+  .category-card .category-icon{width:35px;height:35px;border-radius:10px;background:var(--icon-bg);display:grid;place-items:center;color:var(--icon);flex:none}
+  .category-icon svg{width:28px;height:28px;stroke-width:1.8}
+  .home-mast ~ .category-grid .category-card strong{font-size:1rem;font-weight:700;line-height:1.18;overflow-wrap:anywhere;hyphens:auto}
+  .category-card .category-bottom{display:flex;width:100%;justify-content:space-between;align-items:center;gap:4px;margin-top:auto;font-size:.8125rem;color:#656151}
+  .category-bottom svg{width:16px;height:16px;color:var(--icon);flex:none}
+  .home-filter-row button:focus-visible,.category-card:focus-visible,.home-mast summary:focus-visible{outline:2px solid #436956;outline-offset:3px}
+  .home-mast ~ .result-heading .back{color:#3e6451}
+  #open-settings{display:flex;align-items:center;gap:8px}
+  #open-settings svg{width:20px;height:20px;flex:none}
+  @media(min-width:351px) and (max-width:390px){.home-mast ~ .category-grid .category-card{padding-inline:7px}}
+  @media(max-width:350px){.home-mast ~ .category-grid{grid-template-columns:1fr}.home-filter-row{gap:6px}}
+  @media(prefers-reduced-motion:no-preference){.category-card:active{transform:scale(.98)}}
+}
+/* V1.4.7 — isoler le champ natif Safari et placer le menu ouvert au premier plan.
+   20 : navigation ; 25 : menus ; 30 : alerte de protection des écritures. */
+@media screen {
+  .home-search-wrap{z-index:0;isolation:isolate}
+  .mast:has(> #add-menu[open]),.top-row:has(#recipe-options[open]){z-index:25;isolation:isolate}
+}
 </style>
 </head>
 <body>
 <div id="write-protection-notice" class="notice err" hidden><span id="write-protection-text" role="alert"></span><button id="write-protection-dismiss" type="button" class="small-btn">Fermer le message</button></div>
 <main id="app" aria-live="polite"></main>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Navigation principale"></nav>
-<script src="app.js?v=1.4.2"></script>
+<script src="app.js?v=1.4.7"></script>
 </body>
 </html>

@@ -136,8 +136,8 @@ var bundleSeen = false;
 var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.4.2 PWA";
-var OFFLINE_CACHE_VERSION = "v1.4.2";
+var APP_VERSION = "V1.4.7 PWA";
+var OFFLINE_CACHE_VERSION = "v1.4.7";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 /* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
@@ -2651,7 +2651,7 @@ function renderRecovery() {
     '<input type="file" id="file-import" accept=".json,application/json" class="hidden">' +
     '<button class="btn danger" id="btn-reset">Réinitialiser le carnet…</button>' +
     "</div></div>" +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+    "<footer>MES RECETTES AIR FRYER</footer>";
   window.scrollTo(0, 0);
   bindUnsavedBanner();
   bindGesture(document.getElementById("btn-raw-export"), "click", function () {
@@ -2752,6 +2752,16 @@ function symbol(key) {
     gear:"M9.5 2h5l.6 2.6 2 .9 2.4-1.1 2.3 4-2.1 1.8v3.6l2.1 1.8-2.3 4-2.4-1.1-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.4 1.1-2.3-4 2.1-1.8v-3.6L2.2 8.4l2.3-4 2.4 1.1 2-.9z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0",
     filters:"M3 7H8M12 7H21M3 17H13M17 17H21M8 5H12V9H8ZM13 15H17V19H13Z",
     up:"M12 16V3M7 8L12 3L17 8M4 13V21H20V13",down:"M12 3V16M7 11L12 16L17 11M4 17V21H20V17",
+    heart:"M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z",
+    poultry:"M16 3c3.5 0 6 2.7 6 6 0 3.8-3 6-6.5 6-1.2 0-2.2-.3-3.1-.9L8 18.5a2.5 2.5 0 1 1-3.5 0 2.5 2.5 0 1 1 0-3.5l4.4-4.4C8.3 9.7 8 8.7 8 7.5 8 4 11.5 2 16 3Z",
+    fish:"M2 12c4-5 8-7 12-5l6-4v7l2 2-2 2v7l-6-4C10 19 6 17 2 12ZM7 11h.1M12 7c1 3 1 7 0 10",
+    meal:"M3 10h18v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-7ZM1 12h2m18 0h2M4 7h16M9 7V4h6v3",
+    utensils:"M4 3v6a3 3 0 0 0 6 0V3M7 3v18M17 3c-3 2-4 5-4 10h4m0-10v18",
+    meat:"M14 3c4 0 8 3 8 7s-4 6-8 6c-3 0-4 5-8 5-3 0-4-2-4-5C2 10 8 3 14 3ZM15 7c-2 0-3 2-3 3s2 2 3 2 3-1 3-2-1-3-3-3Z",
+    veg:"M4 20c1-8 5-15 16-17 1 10-4 18-13 18M4 20 17 7M10 14v-5M10 14h5",
+    side:"M3 12h18c0 5-4 9-9 9s-9-4-9-9ZM2 9h20M8 3l2 3M14 3l2 3",
+    dessert:"M4 11h16v10H4ZM4 16h16M12 11V5M12 2c-2 2-1 4 0 4s2-2 0-4Z",
+    chevron:"M9 6l6 6-6 6",
     tag:"M3 3H12L22 13L13 22L3 12ZM8 8H8.5",bin:"M3 6H21M9 6V3H15V6M5 6L7 21H17L19 6M10 10V17M14 10V17"
   };
   return '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"></path></svg>';
@@ -2774,14 +2784,69 @@ function guidedInstructions(text) {
     }).join("")+'</section>';
   }).join("");
 }
+// V1.4.7 : un seul gestionnaire de bascule pour les deux menus d'options.
+function currentOptionsMenu() {
+  return document.getElementById("add-menu") || document.getElementById("recipe-options");
+}
+function setOptionsMenuOpen(menu, open, restoreFocus) {
+  var trigger = menu.querySelector("summary");
+  menu.open = open;
+  if (restoreFocus && trigger) trigger.focus();
+}
 document.addEventListener("click",function(e){
-  var menu=document.getElementById("add-menu") || document.getElementById("recipe-options");
-  if(menu && menu.open && !menu.contains(e.target)) menu.open=false;
+  var menu = currentOptionsMenu();
+  if (!menu) return;
+  var trigger = menu.querySelector("summary");
+  if (trigger && trigger.contains(e.target)) {
+    // Une seule bascule explicite, sans action native supplémentaire.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    invalidateWriteGesture();
+    setOptionsMenuOpen(menu, !menu.open, false);
+    return;
+  }
+  if (!menu.open) return;
+  if (!menu.contains(e.target)) {
+    // Le premier appui extérieur ferme uniquement le menu.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    invalidateWriteGesture();
+    setOptionsMenuOpen(menu, false, true);
+    return;
+  }
+  var command = e.target.closest && e.target.closest("button");
+  if (command && menu.contains(command) && !command.disabled) {
+    // Fermer avant l'action, même en cas d'annulation ou de refus.
+    // Le clic continue jusqu'à la commande et son verrou habituel.
+    setOptionsMenuOpen(menu, false, true);
+  }
 },true);
 document.addEventListener("keydown",function(e){
-  var menu=document.getElementById("add-menu") || document.getElementById("recipe-options");
-  if(menu && menu.open && e.key==="Escape"){menu.open=false;menu.querySelector("summary").focus();}
+  var menu = currentOptionsMenu();
+  if(menu && menu.open && e.key==="Escape"){
+    e.preventDefault();
+    e.stopPropagation();
+    setOptionsMenuOpen(menu, false, true);
+  }
 });
+
+// V1.4.5 — courtes indications visuelles, jamais liées à l'ordre des catégories.
+function homeCategoryAppearance(name) {
+  switch(normalizeText(name).trim()) {
+    case "volailles": return "poultry";
+    case "poissons et fruits de mer": return "fish";
+    case "plats complets": return "meal";
+    case "viandes": return "meat";
+    case "legumes": return "veg";
+    case "accompagnements": return "side";
+    case "desserts": return "dessert";
+    default: return "utensils";
+  }
+}
+function homeCategoryCard(id, name, count) {
+  var appearance = homeCategoryAppearance(name);
+  return '<button class="category-card category-'+appearance+'" type="button" data-home-category="'+esc(id)+'"'+(count?'':' disabled')+'><span class="category-icon">'+symbol(appearance)+'</span><strong>'+esc(name)+'</strong><span class="category-bottom">'+count+' recette'+(count===1?'':'s')+symbol("chevron")+'</span></button>';
+}
 
 function renderHome() {
   if (blockWhileImportUncertain()) return;
@@ -2795,20 +2860,22 @@ function renderHome() {
   var unclassifiedOption = uncategorizedOptionValue();
   var panelFilterCount = (filterStatus ? 1 : 0) + (filterCategoryId ? 1 : 0) + (filterMaxMinutes ? 1 : 0);
   var showingResults = homeShowAll || !!(searchQuery || filterFavorites || filterCategoryId || filterStatus || filterMaxMinutes);
-  var html = '<header class="mast"><h1 class="home-title"><small class="eyebrow">Air Fryer</small>Mes recettes</h1>' +
+  var total = data.recipes.length;
+  var html = '<header class="mast home-mast"><div class="home-title-group"><h1 class="home-title"><small class="eyebrow">Air Fryer</small>Mes recettes</h1><p class="home-total">'+total+' recette'+(total===1?'':'s')+' dans ton carnet</p></div>' +
     '<details id="add-menu"><summary aria-label="Options du carnet">⋯</summary><div class="home-actions">' +
-    '<button id="open-settings" type="button">Réglages</button><button id="btn-new" type="button">Créer une recette</button>' +
+    '<button id="open-settings" type="button">'+symbol("gear")+' Réglages</button><button id="btn-new" type="button">Créer une recette</button>' +
     '<button id="btn-import-recipe" type="button">Importer une recette</button></div></details></header>' +
     '<input type="file" id="file-import-recipe" accept=".json,application/json" class="hidden">' +
     noticeHtml() + cookingSessionBannerHtml();
   if (state.error && state.status !== "ok")
     html += '<div class="notice err">' + esc(state.error) + "</div>";
   html += '<label class="hidden" for="search">Rechercher</label>' +
-    '<input type="text" id="search" class="home-search" placeholder="Rechercher une recette" value="' + esc(searchQuery) + '">' +
-    '<div class="home-filter-row">' +
+    '<div class="home-search-wrap"><input type="text" id="search" class="home-search" placeholder="Rechercher une recette" value="' + esc(searchQuery) + '">' +
+    (searchQuery ? '<button type="button" class="search-clear" id="search-clear" aria-label="Effacer la recherche"><span aria-hidden="true">×</span></button>' : '') + '</div>' +
+    '<div class="home-filter-row"><div class="home-segment" role="group" aria-label="Sélection des recettes">' +
     '<button class="btn' + (showingResults && !filterFavorites ? ' selected' : '') + '" id="' + (showingResults ? 'filter-all' : 'home-all') + '" type="button" aria-pressed="' + (showingResults && !filterFavorites) + '">Toutes</button>' +
-    '<button class="btn' + (filterFavorites ? ' selected' : '') + '" id="' + (showingResults ? 'filter-fav' : 'home-favorites') + '" type="button" aria-pressed="' + filterFavorites + '">Favoris</button>' +
-    '<button class="btn filters-toggle" id="filter-toggle" type="button" aria-expanded="'+filtersPanelOpen+'" aria-controls="filters-panel">Filtres'+(panelFilterCount?' ('+panelFilterCount+')':'')+' <span id="filters-chevron">'+(filtersPanelOpen?'▴':'▾')+'</span></button></div>' +
+    '<button class="btn' + (filterFavorites ? ' selected' : '') + '" id="' + (showingResults ? 'filter-fav' : 'home-favorites') + '" type="button" aria-pressed="' + filterFavorites + '">'+symbol("heart")+' Favoris</button></div>' +
+    '<button class="btn filters-toggle" id="filter-toggle" type="button" aria-expanded="'+filtersPanelOpen+'" aria-controls="filters-panel">'+symbol("filters")+' Filtres'+(panelFilterCount?' ('+panelFilterCount+')':'')+' <span id="filters-chevron">'+(filtersPanelOpen?'▴':'▾')+'</span></button></div>' +
     '<div class="filters-panel' + (filtersPanelOpen ? "" : " hidden") +
     '" id="filters-panel">' +
     '<label class="filters-label" for="filter-category">Catégorie</label>' +
@@ -2837,10 +2904,9 @@ function renderHome() {
     var unclassifiedCount = eligible.filter(function(r){return recipeHasCategory(r, UNCATEGORIZED_FILTER);}).length;
     html += '<h2>De quoi as-tu envie ?</h2><div class="category-grid">'+data.categories.filter(function(c){return data.recipes.some(function(r){return (r.categoryIds||[]).indexOf(c.id)>=0;});}).map(function(c){
       var count=eligible.filter(function(r){return (r.categoryIds||[]).indexOf(c.id)>=0;}).length;
-      return '<button class="category-card" type="button" data-home-category="'+esc(c.id)+'"'+(count?'':' disabled')+'><strong>'+esc(c.name)+'</strong><span>'+count+' recette'+(count===1?'':'s')+' ›</span></button>';
+      return homeCategoryCard(c.id,c.name,count);
     }).join("") + (unclassifiedCount ?
-      '<button class="category-card" type="button" data-home-category="'+esc(unclassifiedOption)+'"><strong>Sans catégorie</strong><span>'+
-      unclassifiedCount+' recette'+(unclassifiedCount===1?'':'s')+' ›</span></button>' : '') + '</div>';
+      homeCategoryCard(unclassifiedOption,"Sans catégorie",unclassifiedCount) : '') + '</div>';
     list=[];
   } else {
     html += '<div class="result-heading"><button type="button" class="back" id="home-overview">‹ Catégories</button><h2>'+esc(filterCategoryId?categoryName(filterCategoryId)+(filterFavorites?' · Favoris':''):filterFavorites?'Mes favoris':searchQuery?'Résultats':'Toutes mes recettes')+'</h2><p class="hint">'+list.length+' recette'+(list.length===1?'':'s')+'</p></div>';
@@ -2860,7 +2926,6 @@ function renderHome() {
       (r.servings ? '<span>'+r.servings+' personne(s)</span>' : '') + '</div>';
     html += '<div class="recipe-card-footer"><button type="button" class="btn result-shop" data-shop-open="'+esc(r.id)+'">Liste de courses</button></div></article>';
   });
-  html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
   app.innerHTML = html;
   bindUnsavedBanner();
   bindCookingSessionBanner(renderHome);
@@ -2879,6 +2944,12 @@ function renderHome() {
     var again = document.getElementById("search");
     again.focus();
     try { again.setSelectionRange(pos, pos); } catch (e) { /* champ texte simple */ }
+  });
+  bindGesture(document.getElementById("search-clear"), "click", function () {
+    searchQuery = "";
+    renderHome();
+    var again = document.getElementById("search");
+    if (again) again.focus();
   });
   var filterToggle = document.getElementById("filter-toggle");
   bindGesture(filterToggle, "click", function () {
@@ -3106,7 +3177,7 @@ function renderRecipe(id) {
     '<button class="btn danger" id="btn-trash">Placer dans la corbeille</button></div></details></span></div>' +
     noticeHtml() + cookingSessionBannerHtml() +
     '<div class="eyebrow">Fiche recette</div>' + recipeContentHtml(r, false, ratingSectionHtml(r));
-  html +=     "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  html +=     "<footer>MES RECETTES AIR FRYER</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
@@ -3405,7 +3476,7 @@ function renderShoppingList(id) {
       'aria-label="Liste des achats restants à copier"></textarea>' +
       '<p class="hint">Rayons indicatifs. Les coches de cette liste sont temporaires ; elles ne modifient pas la recette.</p>';
   }
-  html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  html += "<footer>MES RECETTES AIR FRYER</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
@@ -3683,7 +3754,7 @@ function renderCookingMode(id, sessionResult) {
     html += '<p class="hint">Optionnel, uniquement pendant le mode ' +
       "cuisine : l’écran reste allumé jusqu’à la sortie du mode.</p>";
   html += "</div>" + fixedControls +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+    "<footer>MES RECETTES AIR FRYER</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
@@ -4049,7 +4120,7 @@ function renderSettings() {
     '<div class="kv"><span>Hors connexion</span><span class="v" id="offline-status" role="status">Vérification en cours…</span></div>' +
     '<div class="kv"><span>Stockage</span><span class="v">local, sur cet appareil</span></div>' +
     "</div>" +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+    "<footer>MES RECETTES AIR FRYER</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
@@ -4409,7 +4480,7 @@ function printableRecipeHtml(r) {
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
     "<title>" + esc(r.title) + "</title>\n<style>" + PRINTABLE_CSS + "</style>\n" +
     "</head>\n<body>\n<main>\n" + recipeContentHtml(r) +
-    "\n<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>\n" +
+    "\n<footer>MES RECETTES AIR FRYER</footer>\n" +
     "</main>\n</body>\n</html>\n";
 }
 function recipePrintFilename(r) {
@@ -4999,7 +5070,7 @@ function renderImportPreview() {
     '<button class="btn" id="btn-import-cancel" type="button">' +
     (pendingImport.writeUncertain ? "Annuler après relecture" : "Annuler") +
     '</button></div>' +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+    "<footer>MES RECETTES AIR FRYER</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   bindUnsavedBanner();
@@ -5334,7 +5405,7 @@ function renderEditHub(id) {
       '<span class="summary">' + esc(sectionSummary(s.key)) + "</span></span>" +
       '<span class="chevron">›</span></button>';
   });
-  html += "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+  html += "<footer>MES RECETTES AIR FRYER</footer>";
   app.innerHTML = html;
   window.scrollTo(0, 0);
   Array.prototype.forEach.call(app.querySelectorAll("[data-section]"), function (el) {
@@ -5467,7 +5538,7 @@ function sectionShell(title, bodyHtml) {
   app.innerHTML = '<button class="back" id="btn-hub">‹ Rubriques</button>' +
     "<h1>" + esc(title) + "</h1>" + draftObsoleteHtml() + bodyHtml +
     '<div class="toolbar"><button class="btn primary" id="btn-done">Valider la rubrique</button></div>' +
-    "<footer>MES RECETTES AIR FRYER — " + APP_VERSION + "</footer>";
+    "<footer>MES RECETTES AIR FRYER</footer>";
   window.scrollTo(0, 0);
   var restartBtn = document.getElementById("btn-draft-restart");
   if (restartBtn) bindGesture(restartBtn, "click", function () {
