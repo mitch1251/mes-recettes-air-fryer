@@ -1,4 +1,6 @@
-# MES RECETTES AIR FRYER — V1.4.7 PWA
+# MES RECETTES AIR FRYER — V1.4.8
+
+**V1.4.8 — correction graphique autorisée par Michel le 26 décembre 2026.** Nouvelle icône validée sur une installation de test neuve. Actualisation immédiate de l’icône existante non constatée : installation neuve et sauvegarde JSON vérifiée si nécessaire. Aucun changement fonctionnel, format JSON 6 et stockage local inchangés. V1.4.7 conservée en secours.
 
 Mon carnet personnel de recettes.
 
@@ -10,7 +12,7 @@ Aucun serveur de données, aucun compte utilisateur : les recettes vivent
 dans le stockage local de l’appareil, et l’application fonctionne hors
 connexion après le premier chargement.
 
-**V1.4.7 — version officielle validée par Michel le 25 décembre 2026.**
+**Historique : V1.4.7 — version officielle validée par Michel le 25 décembre 2026.**
 
 Retouches graphiques de l’accueil, effacement rapide de la recherche, roue crantée dans les options, fermeture des menus et correction de leur superposition avec la recherche et les bandeaux. Format JSON 6 et stockage local inchangés. Contre-recette WORK et essais iPhone concluants.
 

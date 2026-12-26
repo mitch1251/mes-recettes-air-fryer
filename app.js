@@ -136,8 +136,8 @@ var bundleSeen = false;
 var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.4.7 PWA";
-var OFFLINE_CACHE_VERSION = "v1.4.7";
+var APP_VERSION = "V1.4.8 PWA";
+var OFFLINE_CACHE_VERSION = "v1.4.8";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 /* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
@@ -5897,8 +5897,8 @@ function refreshSwStatus() {
       if (keys.indexOf(name) === -1) return false;
       return caches.open(name).then(function (cache) {
         return Promise.all([".", "index.html", "app.js?v=" + OFFLINE_CACHE_VERSION.slice(1),
-          "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
-          "icons/apple-touch-icon.png"].map(function (asset) {
+          "manifest.webmanifest", "icons/icon-192-v148.png", "icons/icon-512-v148.png",
+          "icons/apple-touch-icon-v148.png"].map(function (asset) {
           return cache.match(new URL(asset, reg.scope).href);
         })).then(function (matches) { return matches.every(Boolean); });
       });
