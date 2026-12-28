@@ -1,6 +1,6 @@
 "use strict";
 /* MES RECETTES AIR FRYER — V1.4.0 PWA — cuisine guidée de la préparation au service, base V1.1.10.
-   V1.1.7 — candidate corrective C01/C02.
+   V1.1.7 — test cuisine guidée C01/C02.
    Verrou natif exclusif sans attente, sans repli. Carnet et historiques
    dans une seule écriture atomique. Format d'échange JSON 6 inchangé.
    V1.1.6 constitue exclusivement la base de cette candidate.
@@ -134,10 +134,15 @@ var bundleSeen = false;
 /* V1.1.0 T07 : session de cuisine temporaire, clé distincte du
    carnet — jamais incluse dans les sauvegardes/exports JSON. */
 var SESSION_KEY = "mes-recettes-air-fryer-session-cuisine";
+var guideDemo = window.location && (window.location.search === "?visite=1" || /\/visite\.html$/.test(window.location.pathname));
+if (guideDemo) {
+  STORAGE_KEY += "-visite"; SAFETY_KEY += "-visite"; SAFETY_PREV_KEY += "-visite";
+  BUNDLE_KEY += "-visite"; SESSION_KEY += "-visite";
+}
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.4.8 PWA";
-var OFFLINE_CACHE_VERSION = "v1.4.8";
+var APP_VERSION = "V1.5.2 PWA";
+var OFFLINE_CACHE_VERSION = "v1.5.2";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 /* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
@@ -831,7 +836,7 @@ function gestureNeedsWriteLock(el, type) {
 }
 // Un second contact peut toucher un autre bouton après le changement de carte.
 var lastGuideContact = null;
-function sessionGuideButton(el) { return /^btn-cooking-/.test(el.id || "") || (el.hasAttribute && el.hasAttribute("data-cooking-step")); }
+function sessionGuideButton(el) { return /^btn-cooking-/.test(el.id || "") || (el.getAttribute && el.getAttribute("data-cooking-step") != null); }
 function bindGesture(el, type, fn) {
   if (!el || typeof el.addEventListener !== "function") return;
   el.addEventListener(type, function (event) {
@@ -847,7 +852,7 @@ function bindGesture(el, type, fn) {
         event.stopPropagation();
         return;
       }
-      lastGuideContact = (confirmStep || navigationStep) ? {at: performance.now(), x: event.clientX,
+      lastGuideContact = (confirmStep || navigationStep || el.getAttribute("data-cooking-step") != null) ? {at: performance.now(), x: event.clientX,
         y: event.clientY, session: cookingSession, id: el.id} : null;
     }
     if (!gestureNeedsWriteLock(el, type)) {
@@ -1281,7 +1286,7 @@ function newCookingSession(id, title) {
   return {
     recipeId: id, recipeTitle: title || "", recipeFingerprint: "",
     active: false,
-    stepIndex: 0, prepIndex: 0, guidePhase: "preparation",
+    gesture: 0, stepIndex: 0, prepIndex: 0, guidePhase: "preparation",
     preparationFingerprint: "", donePreparation: {}, inCookingMode: false,
     checkedIngredients: {}, doneSteps: {},
     timerStartedAt: null, timerAccumulatedMs: 0, timerRunning: false,
@@ -1349,7 +1354,7 @@ function guidedIndex(session, steps) {
 function setGuidedIndex(session, steps, index) {
   var step = steps[index];
   if (!step) return;
-  session.guidePhase = step.phase;
+  session.gesture = 0; session.guidePhase = step.phase;
   if (step.phase === "preparation") session.prepIndex = step.localIndex;
   else session.stepIndex = step.localIndex;
 }
@@ -1360,7 +1365,7 @@ function guideDone(session, step) {
   return !!guideChecks(session, step)[step.localIndex];
 }
 function cookingSessionHasProgress(session) {
-  return !!session && (session.stepIndex > 0 ||
+  return !!session && (session.gesture > 0 || session.stepIndex > 0 ||
     Object.keys(session.checkedIngredients || {}).length > 0 ||
     Object.keys(session.doneSteps || {}).length > 0 ||
     session.prepIndex > 0 || Object.keys(session.donePreparation || {}).length > 0);
@@ -1401,6 +1406,7 @@ function readStoredCookingSession() {
   session.doneSteps = sanitizeSessionChecks(parsed.doneSteps);
   /* Une session V1.1.x reprend sa cuisson, sans cocher la préparation. */
   session.guidePhase = parsed.guidePhase === "preparation" ? "preparation" : "cuisson";
+  session.gesture = [1,2].includes(parsed.gesture) ? parsed.gesture : 0;
   session.prepIndex = Number.isInteger(parsed.prepIndex) && parsed.prepIndex >= 0
     ? parsed.prepIndex : 0;
   session.donePreparation = sanitizeSessionChecks(parsed.donePreparation);
@@ -1510,7 +1516,7 @@ function persistCookingSession() {
     stepIndex: session.stepIndex,
     checkedIngredients: session.checkedIngredients,
     doneSteps: session.doneSteps,
-    guidePhase: session.guidePhase, prepIndex: session.prepIndex,
+    gesture: session.gesture, guidePhase: session.guidePhase, prepIndex: session.prepIndex,
     donePreparation: session.donePreparation,
     preparationFingerprint: session.preparationFingerprint,
     timerStartedAt: session.timerStartedAt,
@@ -1662,7 +1668,9 @@ function activateCookingSession(session, title, recipe) {
     session.recipeFingerprint = cookingRecipeFingerprint(recipe);
     session.preparationFingerprint = preparationFingerprint(recipe);
     var steps = guidedSteps(recipe);
-    setGuidedIndex(session, steps, guidedIndex(session, steps));
+    var position = guidedIndex(session, steps), savedGesture = session.gesture;
+    setGuidedIndex(session, steps, position);
+    if (!position && guideTemplate(recipe,steps[0]) === 1) session.gesture = savedGesture || 0;
   }
   session.active = true;
   if (cookingSession && cookingSession !== session) {
@@ -1930,7 +1938,7 @@ function resumeSessionResettingChecks() {
   session.checkedIngredients = {};
   session.doneSteps = {};
   session.donePreparation = {};
-  session.prepIndex = 0;
+  session.gesture = 0; session.prepIndex = 0;
   session.guidePhase = "preparation";
   session.stepIndex = 0;
   session.recipeTitle = recipe.title;
@@ -2770,7 +2778,7 @@ function timeLabel(value) {
   return /^\s*0+\s*min(?:utes?)?\.?\s*$/i.test(value) ? "Début de cuisson" : value;
 }
 // Only style explicit equipment lines. Never infer or overwrite recipe values.
-function guidedInstructions(text) {
+function guidedInstructions(text,plainText) {
   var groups = [];
   String(text || "").split("\n").forEach(function(line){
     if (!line.trim()) return;
@@ -2780,6 +2788,7 @@ function guidedInstructions(text) {
   });
   return groups.map(function(group){
     return '<section class="task '+group.kind+'">'+group.lines.map(function(line){
+      if(plainText) return '<p>'+esc(line)+'</p>';
       return '<p>'+esc(line).replace(/(?:environ )?\d+(?: à \d+)? (?:min(?:utes?)?|°C)\b/g,"<strong>$&</strong>")+'</p>';
     }).join("")+'</section>';
   }).join("");
@@ -3575,6 +3584,108 @@ function instructionHtml(text) {
     .map(function(line){return "<p>" + esc(line) + "</p>";}).join("");
 }
 
+// Ne jamais substituer les paramètres de l’exemple à ceux d’une fiche personnalisée.
+function guideTemplate(r,step) {
+  if (!step) return 0;
+  var model=SEED.recipes[0], i=step.localIndex;
+  function same(a,b) { return JSON.stringify(a)===JSON.stringify(b); }
+  if(step.phase==="preparation") {
+    if(step.text!==model.preparation[i]) return 0;
+    if(i===0 && !same(r.ingredients.slice(0,5),model.ingredients.slice(0,5))) return 0;
+    return i+1;
+  }
+  function matches(j) {
+    var a=r.timeline[j], b=model.timeline[j];
+    return a && b && a.time===b.time && a.title===b.title && a.text===b.text;
+  }
+  // Les réglages affichés peuvent dépendre d'une cuisson lancée plus tôt.
+  function settings(t) {
+    return t && [t.title,t.mode,t.temp,t.coreTemp,t.coreFood,
+      (t.lines||[]).map(function(l){return [l.label,l.value];})];
+  }
+  if(!matches(i) || r.cookingProgram || !same(r.ingredients,model.ingredients) ||
+     !same(r.preparation,model.preparation) || r.tiles.length!==model.tiles.length) return 0;
+  // Pour les paliers, vérifier le départ du poulet et les réglages intermédiaires.
+  if(i>=1 && i<=4 && !matches(0)) return 0;
+  if(i===3 && (!matches(1) || !matches(2))) return 0;
+  var devices=[[0,2],[1],[1],[0],[0,1],[0,2],[0,1,2]][i];
+  return devices.every(function(k){return same(settings(r.tiles[k]),settings(model.tiles[k]));}) ? i+4 : 0;
+}
+function personalAction(step,phase) {
+  var title=(step.title||"").trim(), body=step.text.trim();
+  if(title.toLowerCase()===phase.toLowerCase() && body) title="";
+  var removeHeading=!!title;
+  if(!title) {
+    var rice=/^Rincer le riz(?=\s|[.]|$)/i.exec(body);
+    if(rice) { title=rice[0]; removeHeading=true; }
+    else if(/^(Tiroir\s+[12]|Poêle)\s*[:·]/i.test(body)) title="Suivre les consignes";
+    else {
+      title=body.split(/\n/)[0].replace(/([.!?]) +[A-ZÀ-ÖØ-Þ].*$/,"$1");
+      body=body.slice(title.length).trim();
+    }
+  }
+  // Omettre seulement une phrase initiale identique au titre dans la vue guidée.
+  // Une précision sur le même geste (outil, quantité…) reste intégralement visible.
+  if(removeHeading) {
+    var heading=title.replace(/\.$/,"").trim();
+    if(heading && body.startsWith(heading)) {
+      var rest=body.slice(heading.length);
+      if(!rest || /^(?:[ \t]*\r?\n|\.(?:\s|$))/.test(rest))
+        body=rest.replace(/^\./,"").trim();
+    }
+  }
+  return {title:title,body:body.replace(/([.!?]) +(?=[A-ZÀ-ÖØ-Þ])/g,"$1\n")};
+}
+function guidePhoto(file) {
+  return '<img alt="" class="guide-photo" src="guide/'+file+'.webp" onerror="this.hidden=true">';
+}
+function pairAction(photo,device,food,value,action,detail,color) {
+  return '<div class="guide-pair"><div class="guide-row '+color+'">'+guidePhoto(photo)+
+    '<div><b>'+device+'</b><strong>'+food+'</strong><em>'+value+'</em></div></div><b>'+action+'</b><div>'+detail+'</div></div>';
+}
+function illustratedAction(n,g) {
+  if(n===4 || n===8) {
+    var parallel='<div class="simul">En parallèle</div>';
+    return n===4 ?
+      pairAction("d0","Tiroir 1 · AIR FRY","Pilons de poulet","200 °C · ≈ 25 min","Dépose les 2 pilons marinés.","Lance la cuisson.","brown")+parallel+
+      pairAction("d1","Poêle · Feu moyen","Champignons","20 à 30 min","Fais revenir les champignons surgelés.","Cuis séparément chaque espèce identifiée avec certitude, selon ses exigences.","green") :
+      pairAction("d2","Tiroir 1 · Sonde","Pilons de poulet","74 °C minimum","Sonde chaque pilon à cœur, loin de l’os.","Sous 74 °C, prolonge et sonde à nouveau.<br>Réserve les courgettes si elles sont cuites.","brown")+parallel+
+      pairAction("d3","Tiroir 2 · Éteint","Riz","5 min de repos","Laisse le riz cuit à couvert.","","blue");
+  }
+  var item=n===1 ? [
+    ["Verse 1 cuillère à soupe d’huile d’olive dans un bol."],
+    ["Ajoute à l’huile et mélange.",'<div class="spices">Paprika <b>1 c. à café</b>Ail en poudre <b>½ c. à café</b></div>',"Herbes de Provence, sel et poivre selon ton goût."],
+    ["Enrobe les 2 pilons de marinade, puis couvre le bol.","30 min au réfrigérateur"]
+  ][g] : {
+    2:["Rince le riz à l’eau froide, puis égoutte-le.","","Dépose-le dans un bol résistant à 240 °C. Garde l’eau de cuisson à part pour le moment."],
+    3:["Coupe les courgettes en deux dans la longueur, puis en demi-rondelles de 1,5 à 2 cm.","","Ajoute un filet d’huile d’olive, du sel et du poivre. Réserve."],
+    5:["Préchauffe le tiroir 2 à vide.","<small>Tiroir 2 · AIR FRY</small>240 °C · 5 min","Pendant ce temps, fais bouillir ta quantité habituelle d’eau pour le riz."],
+    6:["Verse l’eau bouillante sur le riz. Couvre le bol et place-le dans le tiroir 2 préchauffé.","<small>Tiroir 2 · AIR FRY</small>240 °C · 16 min","Si ton appareil autorise l’aluminium, fixe-le bien au bol, loin de la résistance."],
+    7:["Retourne les 2 pilons et ajoute les courgettes assaisonnées.","<small>Tiroir 1 · AIR FRY</small>200 °C","Il reste 12 min de cuisson. Garde le réglage en cours."],
+    9:["Réunis les pilons, les courgettes et les champignons dans le tiroir 1.","<small>Tiroir 1 · AIR FRY</small>180 °C · 3 à 5 min","Le poulet et les champignons doivent déjà être entièrement cuits. Ajoute ail et persil si tu veux."],
+    10:["Sors le bol avec des maniques. Découvre le riz en prenant garde à la vapeur.","","Sers-le avec les 2 pilons, les courgettes et les champignons bien cuits."]
+  }[n];
+  return '<div class="guide-single" style="--diam:'+([0,g===1?222:275,298,276,0,243,220,257,0,262,290][n])+'px">'+
+    guidePhoto(n===1?g+1:"s"+n)+'<strong>'+item[0]+'</strong>'+
+    (item[1]?'<div class="setting '+(n===5||n===6?"blue":n===1?"green":"brown")+'">'+item[1]+'</div>':'')+
+    (item[2]?'<div>'+item[2]+'</div>':'')+'</div>';
+}
+function guideView(r,steps,index,g) {
+  var n=index+1, step=steps[index], prep=step.phase==="preparation";
+  var template=guideTemplate(r,step), illustrated=!!template;
+  var phase=prep?"Préparation":template===10?"Service":"Cuisson";
+  var personal=illustrated?null:personalAction(step,phase);
+  var title=illustrated?["Préparer la marinade","Rincer le riz","Couper les courgettes","Lancer les deux cuissons","Préchauffer le tiroir 2","Mettre le riz à cuire","Retourner les pilons","Contrôler la cuisson","Réunir les ingrédients","Servir le plat"][template-1]:personal.title;
+  var when=illustrated?(template===1?"Geste "+(g+1)+" sur 3":template<4?"Pendant les 30 min de marinade":template===4?"Après les 30 min de marinade":template<9?"Après "+parseInt(step.time,10)+" min de cuisson du poulet":template===9?"Finition":"À table"):timeLabel(step.time||"");
+  if((template===2 || template===3) && r.preparation[0]!==SEED.recipes[0].preparation[0]) when="";
+  if(!illustrated && !step.time) when="";
+  return '<section class="guide'+(illustrated?"":" guide-personal")+'"><header><b>'+esc(r.title)+'</b><button id="guide-open" aria-haspopup="dialog">☰  Étapes</button></header>'+
+    '<div class="guide-meta"><b>'+phase+'</b>Étape '+n+' sur '+steps.length+'</div><div class="guide-track"><div style="width:'+(100*n/steps.length)+'%"></div></div>'+
+    (personal && title.length>48 ? '<h1 class="guide-long-title">' : '<h1>')+esc(title)+'</h1><div class="guide-time">'+esc(when)+'</div><div class="guide-content">'+
+    (illustrated?illustratedAction(template,g):'<div class="guide-copy">'+guidedInstructions(personal.body,true)+'</div>')+'</div></section>'+
+    '<div class="guide-bottom"><button id="btn-cooking-prev" '+(!index&&(!illustrated||!g)?"disabled":"")+'>Précédent</button>'+
+    (n===steps.length && !(template===1 && g<2)?'<button id="btn-cooking-finish">Terminer</button>':'<button id="btn-cooking-next">Suivant</button>')+'</div>';
+}
 function renderCookingMode(id, sessionResult) {
   if (blockWhileImportUncertain()) return;
   /* V1.1.3 M02 : jamais de cuisine sur la recette d’exemple. */
@@ -3622,17 +3733,11 @@ function renderCookingMode(id, sessionResult) {
   var wakeLabel = wakeOn
     ? "Garder l’écran allumé : oui"
     : "Garder l’écran allumé : non";
-  var html = '<div class="top-row no-print">' +
-    '<button class="back" id="btn-cooking-quit" type="button">‹ Quitter</button>' +
-    '<span class="cooking-progress-label">' +
-    (steps.length ? "Étape " + (index + 1) + " sur " + steps.length
-      : "Mode cuisine") + "</span></div>" +
-    (steps.length ? '<progress class="bar" aria-label="Étapes confirmées" value="'+doneCount+'" max="'+steps.length+'"></progress>' : '') +
-    noticeHtml() +
-    '<p class="subtitle cooking-recipe-title">' + esc(r.title) + "</p>";
-  html += cookingSessionBlockedHtml() +
-    cookingSessionPersistWarningHtml();
-
+  var illustrated = guideTemplate(r,steps[0]) === 1;
+  var alerts = noticeHtml()+cookingSessionBlockedHtml()+cookingSessionPersistWarningHtml();
+  var html = '<div class="top-row no-print"><button class="back" id="btn-cooking-quit" type="button">‹ Quitter</button>'+
+    (steps.length ? '<button id="guide-close" class="back">Fermer ×</button>' : 'Mode cuisine')+'</div>';
+  if (!steps.length) html += alerts;
   var hasIngredients = r.ingredients.some(function (line) { return line.trim(); });
   var notes = listSection("Points de vigilance", r.vigilance) +
     listSection("Observations", r.observations);
@@ -3664,40 +3769,19 @@ function renderCookingMode(id, sessionResult) {
       return '<div hidden class="cook-panel" id="ref-' + item[0] + '">' + item[2] + '</div>';
     }).join("") + '</div>';
   }
-  var fixedControls = "";
   if (steps.length) {
-    var step = steps[index];
-    var done = guideDone(session, step);
-    html += '<section class="step-card cooking-step' + (done ? " done" : "") + '">' +
-      '<div class="cooking-planned-label">' +
-      esc(step.phase === "preparation" ? "Préparation" : timeLabel(step.time) || "Cuisson / service") + "</div>";
-    if (step.title)
-      html += '<div class="step-title">' + esc(step.title) + "</div>";
-    html += '<div class="instructions">';
-    html += guidedInstructions(step.text);
-    html += "</div></section>";
+    var step=steps[index], done=guideDone(session,step);
     var doneControl = '<button class="cooking-done-btn' + (done ? " done" : "") +
       '" id="btn-cooking-done" type="button" aria-pressed="' +
       (done ? "true" : "false") + '">' +
-      (done ? "✓ Étape terminée" : (index < steps.length - 1 ? "✓ Confirmer et continuer" : "Confirmer la dernière étape")) +
+      (done ? "✓ Étape terminée" : illustrated && !index ? "Confirmer toute la marinade" : (index < steps.length - 1 ? "✓ Confirmer et continuer" : "Confirmer la dernière étape")) +
       "</button>";
     var doneHint = (done
         ? '<p class="hint cooking-done-hint">Confirmée par toi. ' +
           "Touche à nouveau pour annuler la confirmation.</p>"
         : "");
-    html += doneHint;
-    /* T06 : étape suivante discrète, moment et intitulé seulement. */
-    if (index < steps.length - 1) {
-      var next = steps[index + 1];
-      var preview = next.title || next.text;
-      html += '<p class="cooking-next">Ensuite · ' +
-        esc((next.time ? timeLabel(next.time) + " · " : "") + preview) + "</p>";
-    }
-    fixedControls = '<div class="cook-fixed no-print"><div class="cooking-nav">' +
-      '<button class="btn cooking-nav-btn" id="btn-cooking-prev" type="button"' +
-      (index === 0 ? " disabled" : "") + ">‹ Précédent</button>" +
-      '<button class="btn cooking-nav-btn" id="btn-cooking-next" type="button"' +
-      (index >= steps.length - 1 ? " disabled" : "") + ">Voir la suite ›</button></div>" + doneControl + "</div>";
+    html += '<details><summary>Consigne originale</summary><div class="instructions">'+guidedInstructions(step.text)+'</div></details>';
+    html += doneControl + doneHint;
     if (step.phase === "preparation" && steps.some(function (st) { return st.phase === "cuisson"; }))
       html += '<button class="btn cooking-skip-prep" id="btn-cooking-skip-prep" type="button">Préparation déjà réalisée → Cuisson</button>';
     if (index >= steps.length - 1)
@@ -3753,9 +3837,18 @@ function renderCookingMode(id, sessionResult) {
   else
     html += '<p class="hint">Optionnel, uniquement pendant le mode ' +
       "cuisine : l’écran reste allumé jusqu’à la sortie du mode.</p>";
-  html += "</div>" + fixedControls +
-    "<footer>MES RECETTES AIR FRYER</footer>";
+  html += "</div>";
+  if(steps.length) html=alerts+guideView(r,steps,index,session.gesture||0)+
+    '<dialog id="guide-menu" aria-label="Étapes et options">'+html+'</dialog>';
   app.innerHTML = html;
+  var menu=document.getElementById("guide-menu");
+  bindGesture(document.getElementById("guide-open"),"click",function(){
+    menu.showModal();
+    var toggle=document.getElementById("btn-cooking-timeline");
+    document.getElementById("cooking-timeline-panel").classList.remove("hidden");
+    toggle.setAttribute("aria-expanded","true");
+  });
+  bindGesture(document.getElementById("guide-close"),"click",function(){menu.close();});
   window.scrollTo(0, 0);
   bindUnsavedBanner();
   var links = document.querySelectorAll(".cook-links button");
@@ -3781,14 +3874,16 @@ function renderCookingMode(id, sessionResult) {
     });
   bindCookingSessionAlerts(function () { renderRecipe(r.id); },
     function (verified) { renderCookingMode(r.id, verified); });
-  bindGesture(document.getElementById("btn-cooking-end-session"), "click", function () {
+  function finishGuide() {
       /* W110-02 : échec d’effacement, rester en mode cuisine avec
          l’erreur affichée et la session toujours active ; annuler
          ne change rien à l’écran. */
       confirmEndCookingSession(function (ended) {
         if (ended) renderRecipe(r.id); else renderCookingMode(r.id);
       });
-    });
+    }
+  bindGesture(document.getElementById("btn-cooking-end-session"), "click",finishGuide);
+  bindGesture(document.getElementById("btn-cooking-finish"), "click",finishGuide);
   var doneBtn = document.getElementById("btn-cooking-done");
   if (doneBtn) bindGesture(doneBtn, "click", function () {
     if (blockCookingActionIfStale(r.id)) return;
@@ -3809,14 +3904,19 @@ function renderCookingMode(id, sessionResult) {
   var prevBtn = document.getElementById("btn-cooking-prev");
   if (prevBtn) bindGesture(prevBtn, "click", function () {
     if (blockCookingActionIfStale(r.id)) return;
-    if (index > 0) setGuidedIndex(session, steps, index - 1);
+    if (illustrated && !index && session.gesture) session.gesture--;
+    else if (index > 0) {
+      setGuidedIndex(session, steps, index - 1);
+      if(illustrated && index===1) session.gesture=2;
+    }
     renderCookingMode(r.id, persistCookingSession());
   });
   var nextBtn = document.getElementById("btn-cooking-next");
   if (nextBtn) bindGesture(nextBtn, "click", function () {
     if (blockCookingActionIfStale(r.id)) return;
     /* T04 : avancer sans confirmer l’étape courante est libre. */
-    if (index < steps.length - 1) setGuidedIndex(session, steps, index + 1);
+    if (illustrated && !index && session.gesture < 2) session.gesture++;
+    else if (index < steps.length - 1) setGuidedIndex(session, steps, index + 1);
     renderCookingMode(r.id, persistCookingSession());
   });
   var timelineToggle = document.getElementById("btn-cooking-timeline");
@@ -5898,7 +5998,21 @@ function refreshSwStatus() {
       return caches.open(name).then(function (cache) {
         return Promise.all([".", "index.html", "app.js?v=" + OFFLINE_CACHE_VERSION.slice(1),
           "manifest.webmanifest", "icons/icon-192-v148.png", "icons/icon-512-v148.png",
-          "icons/apple-touch-icon-v148.png"].map(function (asset) {
+          "icons/apple-touch-icon-v148.png",
+  "visite.html","guide/1.webp",
+  "guide/2.webp",
+  "guide/3.webp",
+  "guide/d0.webp",
+  "guide/d1.webp",
+  "guide/d2.webp",
+  "guide/d3.webp",
+  "guide/s10.webp",
+  "guide/s2.webp",
+  "guide/s3.webp",
+  "guide/s5.webp",
+  "guide/s6.webp",
+  "guide/s7.webp",
+  "guide/s9.webp"].map(function (asset) {
           return cache.match(new URL(asset, reg.scope).href);
         })).then(function (matches) { return matches.every(Boolean); });
       });
@@ -5932,7 +6046,7 @@ if (document.addEventListener) {
 window.addEventListener("pagehide", invalidateWriteGesture);
 bindGesture(document.getElementById("write-protection-dismiss"), "click", clearWriteRefusal);
 if (state.status === "corrupt") renderRecovery();
-else renderHome();
+else if (guideDemo && state.status==="ok" && findRecipe(SEED.recipes[0].id)) renderRecipe(SEED.recipes[0].id); else renderHome();
 if (state.status === "first" || migrationBlocked) {
   withWriteLock(function () {
     // Contrôle de fraîcheur sous verrou : ne jamais écraser une ouverture concurrente.
@@ -5949,7 +6063,7 @@ if (state.status === "first" || migrationBlocked) {
       } else state.status = "ok";
     }
     if (state.status === "corrupt") renderRecovery();
-    else renderHome();
+    else if (guideDemo && state.status==="ok" && findRecipe(SEED.recipes[0].id)) renderRecipe(SEED.recipes[0].id); else renderHome();
   });
 }
 refreshSwStatus();

@@ -1,4 +1,6 @@
-# MES RECETTES AIR FRYER — V1.4.8
+# MES RECETTES AIR FRYER — V1.5.2
+
+**V1.5.2 — version validée par Michel le 28 décembre 2026.** Cuisine guidée, présentation des consignes personnelles, reprise des gestes et protection contre les doubles appuis. Icône V1.4.8, stockage local et format JSON 6 conservés.
 
 **V1.4.8 — correction graphique autorisée par Michel le 26 décembre 2026.** Nouvelle icône validée sur une installation de test neuve. Actualisation immédiate de l’icône existante non constatée : installation neuve et sauvegarde JSON vérifiée si nécessaire. Aucun changement fonctionnel, format JSON 6 et stockage local inchangés. V1.4.7 conservée en secours.
 
@@ -214,3 +216,4 @@ intervention de MUSE :
 - `modele-recette-minimale.json` — modèle minimal valide (titre seul) ;
 - `MODELE-RECETTE-JSON.md` — documentation des champs obligatoires,
   facultatifs et valeurs autorisées, avec consigne type pour ChatGPT.
+
