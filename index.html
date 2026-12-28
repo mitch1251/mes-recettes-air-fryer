@@ -437,12 +437,69 @@ main:has(.edit-fixed,#btn-shopping-back){padding-bottom:calc(28px + env(safe-are
   .home-search-wrap{z-index:0;isolation:isolate}
   .mast:has(> #add-menu[open]),.top-row:has(#recipe-options[open]){z-index:25;isolation:isolate}
 }
+body:has(.guide){background:#fcfaf4}
+#app:has(.guide){padding:12px 20px 0;color:#232c25}
+.guide{display:flex;flex-direction:column;min-height:calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin-bottom:calc(98px + env(safe-area-inset-bottom))}
+.guide header,.guide-meta,.guide-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.guide header b{font-size:17px;line-height:1.32;letter-spacing:-.4px;text-wrap:balance}
+.guide header button,.guide-bottom button{border:1px solid #deded4;border-radius:16px;background:white;color:#275741;padding:0 16px;font-family:inherit;font-weight:700;font-size:16px;min-height:46px;white-space:nowrap}
+.guide-meta{margin-top:19px;color:#275741;font-size:16px}
+.guide-track{margin:8px 0 23px;background:#eae6da}
+.guide-track,.guide-track div{border-radius:8px;height:6px}
+.guide-track div{background:#306b51}
+.guide h1{font-size:clamp(23px,6.8vw,31px);letter-spacing:-.045em;margin:0 0 6px}
+.guide-time,.guide-content{color:#505e55;font-size:clamp(16px,4.2vw,18px)}
+.guide-content{flex:1;display:flex;flex-direction:column;justify-content:center;padding:20px 0;gap:clamp(14px,3vh,32px)}
+.guide-photo{border-radius:50%;object-fit:cover;aspect-ratio:1}
+.guide-single{display:grid;justify-items:center;text-align:center;gap:15px;text-wrap:balance}
+.guide-single img{width:min(var(--diam),68vw,30dvh)}
+.guide-single strong{font-size:clamp(20px,5.4vw,25px);line-height:1.27;color:#232c25;letter-spacing:-.025em}
+.guide .setting,.guide-row em{font-size:clamp(21px,6vw,29px);font-weight:750;font-style:normal;letter-spacing:-.04em;color:var(--tone)}
+.setting small{display:block;font-size:17px;letter-spacing:0}
+.guide .brown{--tone:#884513}.guide .green{--tone:#20563f}.guide .blue{--tone:#205477}
+.spices{display:grid;grid-template-columns:1fr auto;text-align:left;gap:8px 35px;font-size:19px;letter-spacing:0;color:#232c25;font-weight:500}
+.spices b{color:#275741;text-align:right}
+.guide-row{display:flex;align-items:center;gap:4%;margin-bottom:15px}
+.guide-row img{width:min(30%,13dvh,120px)}
+.guide-row b{color:var(--tone);font-size:16px}
+.guide-row strong,.guide-row em{display:block}
+.guide-row strong{font-size:clamp(20px,5.4vw,25px);color:#232c25;letter-spacing:-.03em}
+.guide-pair>b{color:#232c25;font-size:1.06em;letter-spacing:-.02em}
+.simul{display:flex;gap:24px;align-items:center;font-size:16px;font-weight:650}
+.simul:before,.simul:after{content:"";flex:1;height:1px;background:#deded4}
+.guide-bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:20;width:100%;max-width:640px;border-top:1px solid #e6dfd3;background:#fcfaf4;padding:15px 20px calc(13px + env(safe-area-inset-bottom))}
+.guide-bottom button{flex:1;min-height:54px;background:transparent}
+.guide-bottom button:last-child{flex:1.45;color:white;background:#275741;border:0}
+.guide-bottom button:disabled{opacity:.42}
+#guide-menu{width:min(94vw,560px);max-height:85dvh;border:none;border-radius:22px;background:#fcfaf4;color:#232c25;padding:0 16px 16px;overscroll-behavior:contain}
+#guide-menu::backdrop{background:#14271c70}
+#guide-menu .top-row{position:sticky;top:0;background:#fcfaf4;padding:8px 0;z-index:1}
+#guide-menu summary{padding:14px 0;font-weight:650}
+#guide-menu .back{color:#275741}
+#guide-menu .cooking-done-btn{width:100%;margin-top:12px}
+@media(max-height:780px),(max-width:365px){
+#app:has(.guide){padding:8px 14px 0}.guide-meta{margin-top:10px}.guide-track{margin:5px 0 14px}
+.guide-content{padding:12px 0;gap:12px}.guide-row{margin-bottom:7px}.guide-single{gap:9px}
+.guide header b{font-size:15px}.guide header button{padding:0 10px}.guide-bottom{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.guide-row em{font-size:20px}.guide-row img{width:min(25%,11dvh)}
+}
+.guide{overflow-wrap:anywhere}
+.guide-photo[hidden]{display:none}
+.guide-personal .guide-content,.guide-content:has(img[hidden]){justify-content:flex-start}
+.guide-personal h1{line-height:1.2;text-wrap:pretty}
+.guide-personal h1.guide-long-title{font-size:clamp(20px,5.1vw,23px);font-weight:600;line-height:1.28;letter-spacing:-.02em}
+.guide-personal .guide-time:empty{display:none}
+.guide-copy{font-size:clamp(18px,4.7vw,22px);line-height:1.45;color:#303d35}
+.guide-copy .plain{background:none;padding:0}
+.guide-copy .task:first-child,.guide-copy p:first-child{margin-top:0}
+.guide-copy p{margin:0 0 .85em}
+.guide-copy p:last-child{margin-bottom:0}
 </style>
 </head>
 <body>
 <div id="write-protection-notice" class="notice err" hidden><span id="write-protection-text" role="alert"></span><button id="write-protection-dismiss" type="button" class="small-btn">Fermer le message</button></div>
 <main id="app" aria-live="polite"></main>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Navigation principale"></nav>
-<script src="app.js?v=1.4.8"></script>
+<script src="app.js?v=1.5.2"></script>
 </body>
 </html>
