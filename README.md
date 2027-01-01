@@ -1,4 +1,6 @@
-# MES RECETTES AIR FRYER — V1.5.2
+# MES RECETTES AIR FRYER — V1.5.4
+
+**V1.5.4 — version validée par Michel le 2 janvier 2027.** Charte graphique harmonisée, balayage gauche avec suppression confirmée et restauration, protection contre les contacts involontaires après fermeture du volet. Contre-recette WORK et essais iPhone concluants, avec réserves ergonomiques mineures non bloquantes. Icône officielle V1.4.8, format JSON 6, stockage local et mode cuisine conservés.
 
 **V1.5.2 — version validée par Michel le 28 décembre 2026.** Cuisine guidée, présentation des consignes personnelles, reprise des gestes et protection contre les doubles appuis. Icône V1.4.8, stockage local et format JSON 6 conservés.
 

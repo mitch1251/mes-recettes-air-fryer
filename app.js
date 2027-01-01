@@ -141,8 +141,8 @@ if (guideDemo) {
 }
 var FORMAT = "mes-recettes-air-fryer";
 var FORMAT_VERSION = 6;
-var APP_VERSION = "V1.5.2 PWA";
-var OFFLINE_CACHE_VERSION = "v1.5.2";
+var APP_VERSION = "V1.5.4 PWA";
+var OFFLINE_CACHE_VERSION = "v1.5.4";
 var RECIPE_FORMAT = "mes-recettes-air-fryer-recette";
 var RECIPE_FORMAT_VERSION = 1;
 /* V1.1.3 C01/M04 : dernière valeur du carnet connue de cette vue
@@ -2857,7 +2857,140 @@ function homeCategoryCard(id, name, count) {
   return '<button class="category-card category-'+appearance+'" type="button" data-home-category="'+esc(id)+'"'+(count?'':' disabled')+'><span class="category-icon">'+symbol(appearance)+'</span><strong>'+esc(name)+'</strong><span class="category-bottom">'+count+' recette'+(count===1?'':'s')+symbol("chevron")+'</span></button>';
 }
 
+/* V1.5.3 — balayage des fiches de résultats, sans écriture au geste.
+   Le même chemin de confirmation et de corbeille sert aux deux accès. */
+function confirmTrashRecipe(r) {
+  if (!r || blockUntilOriginalNotebookReread() || blockIfNotebookStale()) return;
+  if (!window.confirm("Placer « " + r.title + " » dans la corbeille ? Elle pourra être restaurée depuis les Réglages.")) return;
+  return withWriteLock(function () {
+    if (blockIfNotebookStale()) return;
+    trashRecipe(r.id);
+    renderHome();
+  });
+}
+var openSwipeRow = null;
+var swipeClickGuard = 0;
+var swipeCloseGuard = null, swipeContactGuard = null;
+var SWIPE_CLOSE_MS = 420, SWIPE_CLOSE_RADIUS = 36;
+function nearSwipePoint(point, guard) {
+  return !!(point && guard && Number.isFinite(point.clientX) && Number.isFinite(point.clientY)
+    && Math.hypot(point.clientX-guard.x, point.clientY-guard.y) <= SWIPE_CLOSE_RADIUS);
+}
+function rememberSwipeClose(x,y) {
+  swipeContactGuard = null;
+  swipeCloseGuard = Number.isFinite(x) && Number.isFinite(y)
+    ? {x:x,y:y,until:Date.now()+SWIPE_CLOSE_MS} : null;
+}
+var SWIPE_WIDTH = 112;
+function setSwipeRow(row, open) {
+  if (!row) return;
+  if (open && openSwipeRow && openSwipeRow !== row) setSwipeRow(openSwipeRow, false);
+  var card = row.querySelector(".recipe-card");
+  var action = row.querySelector("[data-swipe-trash]");
+  row.classList.remove("swipe-dragging");
+  card.style.transform = "";
+  if (open) row.classList.add("swipe-open");
+  else row.classList.remove("swipe-open");
+  action.disabled = !open;
+  action.setAttribute("aria-hidden", open ? "false" : "true");
+  action.setAttribute("tabindex", open ? "0" : "-1");
+  if (open) openSwipeRow = row;
+  else if (openSwipeRow === row) openSwipeRow = null;
+}
+// Nouveau contact : libérer le clic synthétique, mais conserver la garde
+// spatiale de fermeture. Un contact ailleurs reste immédiatement utilisable.
+document.addEventListener("touchstart", function (e) {
+  swipeClickGuard = 0;
+  var t = e && e.touches && e.touches.length === 1 ? e.touches[0] : null;
+  swipeContactGuard = swipeCloseGuard && Date.now() < swipeCloseGuard.until
+    && nearSwipePoint(t,swipeCloseGuard)
+    ? {x:t.clientX,y:t.clientY,until:Date.now()+650} : null;
+}, {capture:true, passive:true});
+document.addEventListener("click", function (e) {
+  if (e.detail !== 0 && ((swipeCloseGuard && Date.now() < swipeCloseGuard.until && nearSwipePoint(e,swipeCloseGuard))
+    || (swipeContactGuard && Date.now() < swipeContactGuard.until && nearSwipePoint(e,swipeContactGuard)))) {
+    swipeContactGuard = null;
+    e.preventDefault(); e.stopImmediatePropagation(); return;
+  }
+  if (swipeClickGuard && Date.now() < swipeClickGuard && e.detail !== 0) {
+    swipeClickGuard = 0;
+    e.preventDefault(); e.stopImmediatePropagation(); return;
+  }
+  if (!openSwipeRow) return;
+  var row = openSwipeRow;
+  var action = row.querySelector("[data-swipe-trash]");
+  if (action.contains(e.target)) return;
+  var inside = row.contains(e.target);
+  setSwipeRow(row, false);
+  // Un appui sur la carte déjà ouverte sert uniquement à refermer le volet.
+  if (inside) { rememberSwipeClose(e.clientX,e.clientY); e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && openSwipeRow) {
+    setSwipeRow(openSwipeRow, false); e.preventDefault();
+  }
+});
+function bindRecipeSwipe(row) {
+  var card = row.querySelector(".recipe-card");
+  var action = row.querySelector("[data-swipe-trash]");
+  var gesture = null;
+  function cancel() {
+    if (!gesture) return;
+    var wasOpen = gesture.wasOpen;
+    gesture = null;
+    setSwipeRow(row, wasOpen);
+  }
+  card.addEventListener("touchstart", function (e) {
+    if (e.touches.length !== 1) { cancel(); return; }
+    var t = e.touches[0];
+    gesture = {id:t.identifier, x:t.clientX, y:t.clientY, dx:0, axis:null, wasOpen:openSwipeRow===row};
+  }, {passive:true});
+  card.addEventListener("touchmove", function (e) {
+    if (!gesture) return;
+    if (e.touches.length !== 1 || e.touches[0].identifier !== gesture.id) { cancel(); return; }
+    var t = e.touches[0], dx = t.clientX-gesture.x, dy = t.clientY-gesture.y;
+    if (!gesture.axis) {
+      if (Math.max(Math.abs(dx),Math.abs(dy)) < 10) return;
+      if (Math.abs(dy) >= Math.abs(dx)*0.8) { gesture.axis="vertical"; return; }
+      gesture.axis="horizontal";
+      if (openSwipeRow && openSwipeRow!==row) setSwipeRow(openSwipeRow,false);
+      row.classList.add("swipe-dragging");
+    }
+    if (gesture.axis !== "horizontal") return;
+    if (e.cancelable) e.preventDefault();
+    gesture.dx = dx; gesture.dy = dy;
+    var offset = Math.max(-SWIPE_WIDTH, Math.min(0, (gesture.wasOpen?-SWIPE_WIDTH:0)+dx));
+    card.style.transform = "translateX(" + offset + "px)";
+  }, {passive:false});
+  card.addEventListener("touchend", function (e) {
+    if (!gesture) return;
+    var g = gesture;
+    gesture = null;
+    if (g.axis !== "horizontal") return;
+    if (e.cancelable) e.preventDefault();
+    swipeClickGuard = Date.now()+650;
+    var willOpen = g.wasOpen ? g.dx < 32 : g.dx <= -42;
+    setSwipeRow(row, willOpen);
+    if (g.wasOpen && !willOpen) {
+      var t = Array.from(e.changedTouches || []).find(function(p){return p.identifier===g.id;});
+      rememberSwipeClose(t ? t.clientX : g.x+g.dx, t ? t.clientY : g.y+(g.dy||0));
+    } else if (willOpen) { swipeCloseGuard = null; swipeContactGuard = null; }
+  }, {passive:false});
+  card.addEventListener("touchcancel", cancel, {passive:true});
+  action.addEventListener("touchstart", function () { swipeClickGuard=0; }, {passive:true});
+  bindGesture(action, "click", function (e) {
+    if (openSwipeRow !== row || action.disabled) return;
+    e.stopPropagation();
+    var r = findRecipe(action.getAttribute("data-swipe-trash"));
+    setSwipeRow(row,false);
+    var result = confirmTrashRecipe(r);
+    rememberSwipeClose(e.clientX,e.clientY);
+    return result;
+  });
+}
+
 function renderHome() {
+  setSwipeRow(openSwipeRow, false);
   if (blockWhileImportUncertain()) return;
   leaveCookingView();
   endShoppingSession();
@@ -2926,16 +3059,17 @@ function renderHome() {
   else if (showingResults && !list.length)
     html += '<div class="card">Aucune recette ne correspond à cette recherche.<br>Essaie un autre mot ou réinitialise les filtres.</div>';
   list.forEach(function (r) {
-    html += '<article class="card recipe-card">' +
+    html += '<div class="recipe-swipe-row"><button type="button" class="swipe-trash" data-swipe-trash="'+esc(r.id)+'" aria-label="Placer '+esc(r.title)+' dans la corbeille" aria-hidden="true" tabindex="-1" disabled>'+symbol("bin")+'<span>Supprimer</span></button><article class="card recipe-card">' +
       '<div class="recipe-card-top"><button class="recipe-open title" type="button" data-open="' + esc(r.id) + '">' + esc(r.title) + '</button>' +
       '<button class="heart" type="button" data-heart="' + esc(r.id) + '" aria-pressed="'+!!r.favorite+'" aria-label="' + (r.favorite?"Retirer des favoris":"Ajouter aux favoris") + '">' + (r.favorite ? "♥" : "♡") + "</button></div>";
     html += '<div class="quick">' + durationHtml(r).replace("Durée totale · Environ ",symbol("clock")+"≈ ") +
       (r.status ? '<span>'+esc(STATUS_LABELS[r.status])+'</span>' : '') +
       (r.rating ? '<strong>★ '+esc(String(r.rating))+'/5</strong>' : '') +
       (r.servings ? '<span>'+r.servings+' personne(s)</span>' : '') + '</div>';
-    html += '<div class="recipe-card-footer"><button type="button" class="btn result-shop" data-shop-open="'+esc(r.id)+'">Liste de courses</button></div></article>';
+    html += '<div class="recipe-card-footer"><button type="button" class="btn result-shop" data-shop-open="'+esc(r.id)+'">Liste de courses</button></div></article></div>';
   });
   app.innerHTML = html;
+  app.querySelectorAll(".recipe-swipe-row").forEach(bindRecipeSwipe);
   bindUnsavedBanner();
   bindCookingSessionBanner(renderHome);
   bindGesture(document.getElementById("open-settings"), "click", function(){renderSettings();});
@@ -3297,15 +3431,7 @@ function renderRecipe(id) {
     if (duplicateDraft(r.id)) renderEditHub(draft.id);
   });
   bindGesture(document.getElementById("btn-trash"), "click", function () {
-    if (blockUntilOriginalNotebookReread()) return;
-    if (blockIfNotebookStale()) return;
-    if (!window.confirm("Placer « " + r.title + " » dans la corbeille ? Elle pourra être restaurée depuis les Réglages."))
-      return;
-    return withWriteLock(function () {
-      if (blockIfNotebookStale()) return;
-      trashRecipe(r.id);
-      renderHome();
-    });
+    return confirmTrashRecipe(r);
   });
 }
 
